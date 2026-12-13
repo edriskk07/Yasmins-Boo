@@ -104,7 +104,15 @@ function homeView() {
   if (!away()) {
     const face = edrisFace(S), together = st.home === "house" && st.moved_in;
     const [x, y, w] = together ? P.edrisTogether : P.edris;
-    layers += sp(x, y, w, ART.edris[face], "z-index:1").replace('class="sp"', `class="sp char ${face === "sleepy" ? "" : "bounce"}" id="edrisChar"`);
+    const enrolled = st.enrolled_until && new Date(st.enrolled_until).getTime() > nowMs();
+    const task = homeTask() || (enrolled ? { kind: "study" } : null);
+    if (task && !asleep() && !(st.sick || S.poisoned)) {
+      // at the desk: reading for school, sketching for hobbies
+      const dw = w * 1.3;
+      layers += sp(x - (dw - w) / 2, y + 26, dw, ART.desk[task.kind === "study" ? "study" : "hobby"], "z-index:1").replace('class="sp"', 'class="sp char" id="edrisChar"');
+    } else {
+      layers += sp(x, y, w, ART.edris[face], "z-index:1").replace('class="sp"', `class="sp char ${face === "sleepy" ? "" : "bounce"}" id="edrisChar"`);
+    }
     if (together) layers += sp(...P.yasmin, ART.yasmin, "z-index:1");
   } else if (st.home === "house" && st.moved_in && S.activity.kind !== "date") {
     layers += sp(...POS.house.yasmin, ART.yasmin, "z-index:1");
@@ -134,7 +142,7 @@ function homeView() {
       <div style="font-size:13px;font-weight:800" data-left="${a.ends_at}"></div></div></div>`;
   }
   const task = homeTask();
-  if (task) ov += `<div class="overlay" style="left:10px;top:${(lastMsg && !away() ? 96 : 14) + (mood && !away() ? 52 : 0)}px"><div class="moodbadge" style="background:#fff;color:var(--ink);border:2.5px solid var(--ol);display:flex;align-items:center;gap:6px">${icon(task.kind === "study" ? "book" : "brush")}<span>${esc(CAT[task.ref_id].name)} · <span data-left="${task.ends_at}"></span></span></div></div>`;
+  if (task) ov += `<div class="overlay" style="left:10px;top:${(lastMsg && !away() ? 96 : 14) + (mood && !away() ? 52 : 0)}px"><div class="moodbadge" style="background:#fff;color:var(--ink);border:2.5px solid var(--ol);display:flex;align-items:center;gap:6px">${icon(task.kind === "study" ? "book" : "brush")}<span>${task.kind === "study" ? "Studying" : esc(CAT[task.ref_id].name)} · <span data-left="${task.ends_at}"></span></span></div></div>`;
   const chores = [];
   if (st.plant_stage > 0 && !st.plant_dead && st.plant_watered_on !== todayET()) chores.push(`<button class="btn sm w" data-act="water">${icon("thirst")} Water plant</button>`);
   if (st.cat_name && st.cat_fed_on !== todayET()) chores.push(`<button class="btn sm w" data-act="feedCat">Feed ${esc(st.cat_name)} $3</button>`);
