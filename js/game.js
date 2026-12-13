@@ -532,7 +532,11 @@ async function loadBubble() {
 
 async function start() {
   root.innerHTML = `<div class="loginwrap"><div class="center"><div style="width:140px">${ART.edris.sleepy}</div><p>Waking Edris up…</p></div></div>`;
-  try { await loadCatalog(); } catch (e) { return toast(niceError(e), true); }
+  try { await loadCatalog(); } catch (e) {
+    root.innerHTML = `<div class="loginwrap"><div class="center"><div style="width:130px">${ART.edris.sick}</div><h1 style="font-size:26px">Couldn't load the game</h1><p>${esc(niceError(e))}</p><button class="btn big" id="retry">Try again</button><button class="btn big w" id="out">Log out</button></div></div>`;
+    $("#retry").onclick = start; $("#out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    return;
+  }
   await refresh(); await loadBubble(); render();
   subscribeLive(async () => { await refresh(); await loadBubble(); if (isPhoneOpen()) openPhone(); else render(); });
   setInterval(tick, 1000);

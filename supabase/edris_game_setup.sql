@@ -1054,6 +1054,12 @@ begin
   end loop;
 end $$;
 
+-- Logged-in users may read (row rules above still limit it to your two accounts).
+grant usage on schema public to authenticated;
+grant select on public.profiles, public.catalog, public.runs, public.game_state, public.activities,
+  public.inventory, public.owned, public.daily_counts, public.moods, public.cravings,
+  public.messages, public.polaroids, public.log to authenticated;
+
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
   public.get_state(), public.buy(text, int, text), public.feed(bigint), public.throw_out(bigint), public.tap_water(),
