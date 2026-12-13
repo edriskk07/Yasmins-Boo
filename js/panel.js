@@ -2,6 +2,7 @@
 const root = $("#app");
 let S = null, CAT = {}, LIST = [];
 let busy = false;
+let toolsOpen = false, resetArmed = false;
 
 async function load() {
   const [{ data: cat, error: e1 }, { data: st, error: e2 }] = await Promise.all([
@@ -46,7 +47,7 @@ function render() {
   const foods = LIST.filter((c) => c.kind === "food" || c.kind === "drink");
   const crave = S.craving ? `<div class="chip c-warn" style="font-size:12.5px">Current: ${esc(CAT[S.craving.item_id]?.name)} · ${fmtLeft(new Date(S.craving.expires_at) - nowMs())} left</div>` : "";
   root.innerHTML = `<main class="main" style="background:#F1ECFF"><div class="pad">
-    <div class="row"><div class="face" style="width:52px;height:52px">${ART.edris[alive ? edrisFace(S) : "sleepy"]}</div><div class="grow"><div class="name" style="font-size:23px">Edris panel</div><div class="meta" style="color:#2F8A4E">${lastSeen()}</div></div><button class="btn sm w" id="logout">Log out</button></div>
+    <div class="row"><div class="face" style="width:52px;height:52px">${alive ? drawEdris(edrisFace(S), lookFor(S)) : ART.edris.sleepy}</div><div class="grow"><div class="name" style="font-size:23px">Edris panel</div><div class="meta" style="color:#2F8A4E">${lastSeen()}</div></div><button class="btn sm w" id="logout">Log out</button></div>
     ${status}
     <div class="row" style="justify-content:space-between"><span class="name" style="font-size:18px">Your mood</span><span class="meta" style="color:#8F1A55">${cur ? `${esc(cur.mood)} · ends ${clock(cur.expires_at)}` : "None set"}</span></div>
     <div class="grid3">${moods}</div>
@@ -57,6 +58,14 @@ function render() {
     <div class="name" style="font-size:18px">Messages</div>
     <div class="card" style="display:flex;flex-direction:column;gap:7px;max-height:300px;overflow-y:auto" id="thread">${S.msgs.map((m) => `<div class="msg ${m.sender === "edris" ? "me" : "them"}">${esc(m.body)}<small>${clock(m.created_at)}</small></div>`).join("") || `<div class="empty">No messages yet.</div>`}</div>
     <form class="row" id="msgForm" style="gap:8px"><input class="field" id="msgInput" name="body" maxlength="500" placeholder="Message Yasmin…" autocomplete="off"><button class="btn" style="width:50px;height:46px" aria-label="Send">${icon("send")}</button></form>
+    <details class="card" ${toolsOpen ? "open" : ""} id="tools" style="background:#FFF4D1"><summary class="name" style="font-size:16px;cursor:pointer">Test tools (only you can see these)</summary>
+      <div class="chips" style="margin-top:8px;gap:6px">
+        <button class="btn sm y" data-dev="give500" ${alive ? "" : "disabled"}>+ $500</button>
+        <button class="btn sm y" data-dev="give5000" ${alive ? "" : "disabled"}>+ $5,000</button>
+        <button class="btn sm b" data-dev="fill" ${alive ? "" : "disabled"}>Fill all bars</button>
+        <button class="btn sm" data-dev="finish" ${alive ? "" : "disabled"}>Finish everything in progress</button>
+        <button class="btn sm r" data-dev="reset">${resetArmed ? "Tap again to wipe everything" : "Reset game"}</button>
+      </div><div class="meta" style="margin-top:6px">Reset deletes every life, message and mood. There's no undo.</div></details>
     <div class="name" style="font-size:18px">Activity</div>
     <div class="card" style="display:flex;flex-direction:column;gap:6px">${S.logs.map((l) => `<div class="row" style="font-size:13px;font-weight:700"><span style="width:9px;height:9px;border-radius:50%;flex:none;border:1.5px solid var(--ol);background:${l.actor === "edris" ? "#6D3FD8" : l.actor === "yasmin" ? "#EC5FA6" : "#F2933A"}"></span><span class="grow">${esc(l.text)}</span><span class="meta">${clock(l.created_at)}</span></div>`).join("") || `<div class="empty">Nothing yet.</div>`}</div>
   </div></main>`;
@@ -66,6 +75,18 @@ function render() {
   root.querySelectorAll("[data-mood]").forEach((b) => (b.onclick = () => act("set_mood", { p_mood: b.dataset.mood }, "Mood set for 8 hours")));
   const cl = $("[data-clear]"); if (cl) cl.onclick = () => act("set_mood", { p_mood: null }, "Mood cleared");
   $("#craveForm").onsubmit = (e) => { e.preventDefault(); act("post_craving", { p_item: e.target.item.value, p_hours: Number(e.target.h.value) }, "Craving posted"); };
+  $("#tools").ontoggle = (e) => { toolsOpen = e.target.open; };
+  root.querySelectorAll("[data-dev]").forEach((b) => (b.onclick = () => {
+    const k = b.dataset.dev;
+    if (k === "reset") {
+      if (!resetArmed) { resetArmed = true; render(); setTimeout(() => { resetArmed = false; if (S) render(); }, 4000); return; }
+      resetArmed = false; return act("dev_reset", {}, "Game reset. Yasmin starts fresh next time she opens it.");
+    }
+    if (k === "give500") return act("dev_give", { p_amount: 500 }, "+$500");
+    if (k === "give5000") return act("dev_give", { p_amount: 5000 }, "+$5,000");
+    if (k === "fill") return act("dev_fill", {}, "Bars filled");
+    if (k === "finish") return act("dev_finish", {}, "Everything finished");
+  }));
   $("#msgForm").onsubmit = (e) => { e.preventDefault(); const v = e.target.body.value.trim(); if (!v) return; e.target.body.value = ""; act("send_message", { p_body: v }); };
 }
 function lastSeen() {

@@ -605,7 +605,9 @@ begin
     'move_in_ready', g.home = 'house' and not g.moved_in and g.fun >= 85,
     'ending_ready', g.moved_in and g.money >= 10000 and g.fun >= 90 and g.hunger >= 70 and g.thirst >= 70,
     'unread', (select count(*) from public.messages where read_at is null and sender <> case public.my_role() when 'player' then 'yasmin' else 'edris' end),
-    'past_lives', (select count(*) from public.runs where ended_at is not null)
+    'past_lives', (select count(*) from public.runs where ended_at is not null),
+    'souvenirs', coalesce((select jsonb_agg(distinct c.data->>'souvenir') from public.polaroids p join public.catalog c on c.id = p.date_id
+                           where p.run_id = r and c.data ? 'souvenir'), '[]')
   );
 end $$;
 
@@ -1051,6 +1053,57 @@ begin
   update public.messages set read_at = now() where read_at is null and sender <> me;
 end $$;
 
+
+-- ---------- Test tools (only Edris's login can use these) -------------
+create function public.dev_check() returns bigint
+language plpgsql security definer set search_path = public as $$
+declare r bigint;
+begin
+  if public.my_role() is distinct from 'edris' then perform public.fail('Only Edris can use test tools'); end if;
+  r := public.current_run();
+  if r is null then perform public.fail('No active life. Yasmin needs to start one.'); end if;
+  perform public.catch_up(r);
+  return r;
+end $$;
+
+create function public.dev_give(p_amount int default 500) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r bigint := public.dev_check();
+begin
+  update public.game_state set money = money + greatest(0, least(coalesce(p_amount, 500), 100000)) where run_id = r;
+  perform public.add_log(r, 'edris', 'Test tool: gave $' || p_amount);
+  return public.get_state();
+end $$;
+
+create function public.dev_fill() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r bigint := public.dev_check();
+begin
+  update public.game_state set hunger = 100, thirst = 100, fun = 100, sick = false, poisoned_until = null, last_tick = now() where run_id = r;
+  perform public.add_log(r, 'edris', 'Test tool: filled all bars');
+  return public.get_state();
+end $$;
+
+create function public.dev_finish() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r bigint := public.dev_check();
+begin
+  update public.activities set ends_at = now() - interval '1 second' where run_id = r and not done;
+  update public.game_state set enrolled_until = now() - interval '1 second' where run_id = r and enrolled_until > now() - interval '1 second';
+  update public.game_state set last_tick = now() - interval '2 seconds' where run_id = r;
+  perform public.catch_up(r);
+  perform public.add_log(r, 'edris', 'Test tool: finished everything in progress');
+  return public.get_state();
+end $$;
+
+create function public.dev_reset() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.my_role() is distinct from 'edris' then perform public.fail('Only Edris can use test tools'); end if;
+  delete from public.log; delete from public.messages; delete from public.moods; delete from public.runs;
+  return public.get_state();
+end $$;
+
 -- ---------- Security --------------------------------------------------
 -- Reading: only your two accounts. Writing: only through the functions above.
 do $$
@@ -1076,6 +1129,7 @@ grant execute on function
   public.take_job(text), public.enroll(text), public.start(text, text), public.pay_bill(int), public.water_plant(),
   public.feed_cat(), public.wake_up(), public.move_in(), public.propose(), public.new_life(),
   public.set_mood(text), public.post_craving(text, int), public.send_message(text), public.mark_read(),
+  public.dev_give(int), public.dev_fill(), public.dev_finish(), public.dev_reset(),
   public.is_member(), public.my_role()
 to authenticated;
 alter default privileges in schema public revoke execute on functions from public, anon, authenticated;

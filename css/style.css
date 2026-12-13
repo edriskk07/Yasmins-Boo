@@ -156,3 +156,42 @@ svg{display:block}
 .dcell.lifted{opacity:.35}
 .char.hungry-hover{transform:scale(1.06)}
 .main{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+
+/* Yasmin's speech bubble */
+.bubble.say{border-radius:18px 18px 4px 18px;text-align:center;font-family:Fredoka;font-size:15px;position:relative;animation:pop .3s ease-out}
+.hearts{position:absolute;right:-6px;top:-14px;color:#EC5FA6;font-size:14px;animation:floatup 1.6s ease-out infinite}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+@keyframes floatup{to{transform:translateY(-14px);opacity:0}}
+/* night lamps */
+.glow{width:100%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(255,226,122,.55),rgba(255,226,122,0) 65%);pointer-events:none}
+.glow.wide{aspect-ratio:390/200;border-radius:0;background:radial-gradient(ellipse at 50% 0,rgba(200,132,252,.35),rgba(200,132,252,0) 70%)}
+/* polaroid scenes */
+.polaroid .pic.scene{position:relative;height:auto;aspect-ratio:4/3;background:none;overflow:hidden;display:block}
+.polaroid .pic.scene>svg{position:absolute;inset:0;width:100%;height:100%}
+.polaroid .mini{position:absolute;bottom:-2px;width:36%}
+.polaroid .mini svg{width:100%;height:auto}
+.polaroid .mini.e{left:14%}.polaroid .mini.y{left:48%}
+/* proposal + wedding */
+.wedding{position:absolute;inset:0;z-index:60;cursor:pointer}
+.wed{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:22%;overflow:hidden;animation:fadein .5s}
+@keyframes fadein{from{opacity:0}}
+.wed.sunset{background:linear-gradient(#FF9A8B 0%,#FECF9B 45%,#FFE0EA 70%,#E2B98C 70.5%,#D9B48A 100%)}
+.wed.garden{background:linear-gradient(#BFE6FF 0%,#E9F6FF 60%,#7BC47F 60.5%,#5DBA6E 100%)}
+.wed-chars{display:flex;align-items:flex-end;gap:0;position:relative;z-index:2}
+.wc{width:150px;position:relative}
+.wc svg{width:100%;height:auto}
+.wc.jump{animation:jump .6s ease-in-out infinite alternate}
+@keyframes jump{to{transform:translateY(-14px)}}
+.ringbox{position:absolute;width:52px;right:-14px;bottom:62px;animation:pop .5s .4s both}
+.ringbox svg{width:100%;height:auto}
+.veil{position:absolute;left:18%;top:2%;width:64%;height:56%;background:rgba(255,255,255,.55);border-radius:50% 50% 30% 30%;border:2px solid #fff}
+.wed-title{font-size:38px;color:#fff;text-shadow:0 3px 0 #3B2A22;margin:14px 0 0;text-align:center;position:relative;z-index:2}
+.burst{position:absolute;top:12%;left:0;right:0;text-align:center;color:#EC5FA6;font-size:28px;letter-spacing:6px;animation:floatup 2.4s ease-out infinite;word-wrap:break-word;padding:0 20px}
+.arch{position:absolute;bottom:16%;width:96%;max-width:420px;z-index:1}
+.arch svg{width:100%;height:auto}
+.confetti{position:absolute;inset:0;background-image:radial-gradient(#F472B6 2px,transparent 3px),radial-gradient(#FFD95E 2px,transparent 3px),radial-gradient(#9ED3FF 2px,transparent 3px);background-size:60px 60px,80px 80px,70px 70px;background-position:0 0,20px 30px,40px 10px;animation:confetti 3s linear infinite;z-index:3;pointer-events:none}
+@keyframes confetti{to{background-position:0 240px,20px 330px,40px 290px}}
+.tapnext{position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#fff;font-weight:800;font-size:13px;text-shadow:0 1px 0 #3B2A22;opacity:.85}
+.banner svg{width:20px;height:20px;flex:none}
+.crown{position:absolute;left:26%;top:13%;width:48%;display:flex;justify-content:space-between;transform:rotate(-6deg)}
+.crown i{width:14px;height:14px;border-radius:50%;border:2px solid #3B2A22;display:block}
