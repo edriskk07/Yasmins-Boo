@@ -97,12 +97,13 @@ async function boot(root, wantRole, subtitle, start) {
 }
 
 // Live updates: refetch when anything relevant changes.
-function subscribeLive(onChange) {
+// Only listen to tables the other person changes, so our own reads never trigger a reload loop.
+function subscribeLive(tables, onChange) {
   if (!sb.channel) return;
   let t;
-  const kick = () => { clearTimeout(t); t = setTimeout(onChange, 250); };
+  const kick = () => { clearTimeout(t); t = setTimeout(onChange, 300); };
   const ch = sb.channel("live");
-  ["game_state", "activities", "messages", "moods", "cravings", "log"].forEach((table) =>
+  tables.forEach((table) =>
     ch.on("postgres_changes", { event: "*", schema: "public", table }, kick));
   ch.subscribe();
 }

@@ -75,7 +75,7 @@ function lastSeen() {
 async function start() {
   root.innerHTML = `<div class="loginwrap"><p>Loading…</p></div>`;
   await load();
-  subscribeLive(load);
+  subscribeLive(["messages", "moods", "cravings", "log"], load);
   setInterval(() => { if (!busy && document.activeElement?.id !== "msgInput") load(); }, 60000);
 }
 boot(root, "edris", "Edris control panel", start);

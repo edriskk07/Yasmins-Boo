@@ -144,3 +144,15 @@ svg{display:block}
 .polaroid .pic svg{width:30px;height:30px}
 .spin{opacity:.6;pointer-events:none}
 @media (min-width:481px){.app{border-left:3px solid var(--ol);border-right:3px solid var(--ol)}}
+
+/* fridge drawer on Home */
+.drawer{position:absolute;left:0;right:0;bottom:0;z-index:4;background:rgba(255,246,238,.97);border-top:3px solid var(--ol);border-radius:22px 22px 0 0;padding:10px 8px 10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 -6px 18px rgba(59,42,34,.15);animation:slideup .22s ease-out}
+@keyframes slideup{from{transform:translateY(100%)}}
+.dlist{display:flex;gap:8px;overflow-x:auto;padding:4px 4px 6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.dcell{flex:none;width:84px;border:2.5px solid var(--ol);box-shadow:0 3px 0 var(--ol);border-radius:14px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;touch-action:pan-x;user-select:none;-webkit-user-select:none;scroll-snap-align:start}
+.dcell .art{width:40px;height:40px;pointer-events:none}
+.dname{font-family:Fredoka;font-weight:600;font-size:12.5px;line-height:1.1}
+.dtag{font-size:10.5px;font-weight:800;color:var(--mute)}
+.dcell.lifted{opacity:.35}
+.char.hungry-hover{transform:scale(1.06)}
+.main{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}

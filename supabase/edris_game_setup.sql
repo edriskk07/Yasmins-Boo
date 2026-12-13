@@ -141,18 +141,18 @@ create index on public.log (created_at desc);
 
 -- ---------- Catalog: every job, food, course, gym, hobby, date, decor item and home ----------
 insert into public.catalog (id, kind, name, price, sort, data) values
-('janitor', 'job', 'Janitor', 0, 0, '{"tier": 1, "minutes": 10, "pay": 4, "max_day": 6, "k": 0, "c": 0, "s": 0}'::jsonb),
-('mcdonalds', 'job', 'McDonald''s', 0, 1, '{"tier": 1, "minutes": 10, "pay": 5, "max_day": 5, "k": 0, "c": 0, "s": 0}'::jsonb),
-('qamaria', 'job', 'Qamaria Coffee', 0, 2, '{"tier": 1, "minutes": 10, "pay": 6, "max_day": 4, "k": 0, "c": 0, "s": 0}'::jsonb),
-('cashier', 'job', 'Cashier', 0, 3, '{"tier": 2, "minutes": 20, "pay": 9, "max_day": 6, "k": 5, "c": 0, "s": 0}'::jsonb),
-('dog_walker', 'job', 'Dog Walker', 0, 4, '{"tier": 2, "minutes": 20, "pay": 9, "max_day": 6, "k": 0, "c": 0, "s": 5}'::jsonb),
-('bagger', 'job', 'Grocery Bagger', 0, 5, '{"tier": 2, "minutes": 20, "pay": 10, "max_day": 6, "k": 0, "c": 0, "s": 8}'::jsonb),
-('retail', 'job', 'Retail Associate', 0, 6, '{"tier": 2, "minutes": 20, "pay": 10, "max_day": 6, "k": 5, "c": 5, "s": 0}'::jsonb),
-('barista', 'job', 'Barista', 0, 7, '{"tier": 2, "minutes": 30, "pay": 13, "max_day": 5, "k": 5, "c": 8, "s": 0}'::jsonb),
-('street_artist', 'job', 'Street Artist', 0, 8, '{"tier": 2, "minutes": 30, "pay": 14, "max_day": 5, "k": 0, "c": 12, "s": 0}'::jsonb),
-('delivery', 'job', 'Delivery Driver', 0, 9, '{"tier": 2, "minutes": 30, "pay": 15, "max_day": 5, "k": 8, "c": 0, "s": 10}'::jsonb),
-('lifeguard', 'job', 'Lifeguard', 0, 10, '{"tier": 2, "minutes": 30, "pay": 17, "max_day": 5, "k": 0, "c": 0, "s": 15}'::jsonb),
-('tutor', 'job', 'Tutor', 0, 11, '{"tier": 2, "minutes": 30, "pay": 18, "max_day": 5, "k": 15, "c": 0, "s": 0}'::jsonb),
+('janitor', 'job', 'Janitor', 0, 0, '{"tier": 1, "minutes": 10, "pay": 4, "max_day": 12, "k": 0, "c": 0, "s": 0}'::jsonb),
+('mcdonalds', 'job', 'McDonald''s', 0, 1, '{"tier": 1, "minutes": 10, "pay": 5, "max_day": 10, "k": 0, "c": 0, "s": 0}'::jsonb),
+('qamaria', 'job', 'Qamaria Coffee', 0, 2, '{"tier": 1, "minutes": 10, "pay": 6, "max_day": 8, "k": 0, "c": 0, "s": 0}'::jsonb),
+('cashier', 'job', 'Cashier', 0, 3, '{"tier": 2, "minutes": 20, "pay": 9, "max_day": 9, "k": 5, "c": 0, "s": 0}'::jsonb),
+('dog_walker', 'job', 'Dog Walker', 0, 4, '{"tier": 2, "minutes": 20, "pay": 9, "max_day": 9, "k": 0, "c": 0, "s": 5}'::jsonb),
+('bagger', 'job', 'Grocery Bagger', 0, 5, '{"tier": 2, "minutes": 20, "pay": 10, "max_day": 9, "k": 0, "c": 0, "s": 8}'::jsonb),
+('retail', 'job', 'Retail Associate', 0, 6, '{"tier": 2, "minutes": 20, "pay": 10, "max_day": 9, "k": 5, "c": 5, "s": 0}'::jsonb),
+('barista', 'job', 'Barista', 0, 7, '{"tier": 2, "minutes": 30, "pay": 13, "max_day": 8, "k": 5, "c": 8, "s": 0}'::jsonb),
+('street_artist', 'job', 'Street Artist', 0, 8, '{"tier": 2, "minutes": 30, "pay": 14, "max_day": 8, "k": 0, "c": 12, "s": 0}'::jsonb),
+('delivery', 'job', 'Delivery Driver', 0, 9, '{"tier": 2, "minutes": 30, "pay": 15, "max_day": 8, "k": 8, "c": 0, "s": 10}'::jsonb),
+('lifeguard', 'job', 'Lifeguard', 0, 10, '{"tier": 2, "minutes": 30, "pay": 17, "max_day": 8, "k": 0, "c": 0, "s": 15}'::jsonb),
+('tutor', 'job', 'Tutor', 0, 11, '{"tier": 2, "minutes": 30, "pay": 18, "max_day": 8, "k": 15, "c": 0, "s": 0}'::jsonb),
 ('dental_recep', 'job', 'Dental Receptionist', 0, 12, '{"tier": 3, "minutes": 60, "pay": 55, "max_day": 4, "k": 20, "c": 0, "s": 0}'::jsonb),
 ('line_cook', 'job', 'Line Cook', 0, 13, '{"tier": 3, "minutes": 60, "pay": 55, "max_day": 4, "k": 0, "c": 15, "s": 15}'::jsonb),
 ('bank_teller', 'job', 'Bank Teller', 0, 14, '{"tier": 3, "minutes": 60, "pay": 62, "max_day": 4, "k": 25, "c": 0, "s": 0}'::jsonb),
@@ -418,7 +418,7 @@ declare
   t timestamptz; tend timestamptz; nowt timestamptz := now();
   nm timestamptz; a_end timestamptz;
   h numeric; hr numeric; th numeric; fr numeric; extra numeric; m numeric;
-  mood text; zeros int; v_cozy int; rotten int; d date;
+  mood text; zeros int; v_cozy int; rotten int; d date; outside boolean;
   a record; c public.catalog; rnd numeric;
 begin
   select * into s from public.game_state where run_id = p_run for update;
@@ -435,10 +435,13 @@ begin
 
     h := extract(epoch from (tend - t)) / 3600.0;
     mood := public.mood_at(t);
-    m := case when public.is_night(t) then 1/3.0 else 1 end;
+    m := case when public.is_night(t) then 0.2 else 1 end;
     if public.is_night(t) and s.home = 'apartment' then m := m * 0.85; end if;
     if s.home = 'house' then m := m * 0.9; end if;
-    hr := 4 * m; th := 6 * m; fr := 3 * m;
+    -- left idle at home: Hunger empties in ~5h, Thirst ~6h, Fun ~10h. Out at work, the gym or a date: 4x slower.
+    outside := exists (select 1 from public.activities where run_id = p_run and kind in ('work','workout','date') and started_at <= t and ends_at > t);
+    if outside then m := m * 0.25; end if;
+    hr := 20 * m; th := 16.7 * m; fr := 10 * m;
     if mood = 'Hungry' then hr := hr * 1.15; end if;
     if mood in ('Stressed', 'Missing you') then fr := fr * 1.2; end if;
     if s.moved_in then fr := fr * 0.8; end if;
@@ -589,7 +592,8 @@ begin
     'night', public.is_night(now()),
     'awake', g.awake_until is not null and g.awake_until > now(),
     'poisoned', g.poisoned_until is not null and g.poisoned_until > now(),
-    'activity', (select to_jsonb(a) from public.activities a where run_id = r and not done order by ends_at limit 1),
+    'activity', (select to_jsonb(a) from public.activities a where run_id = r and not done and kind in ('work','workout','date') order by ends_at limit 1),
+    'task', (select to_jsonb(a) from public.activities a where run_id = r and not done and kind in ('study','hobby') order by ends_at limit 1),
     'inventory', coalesce((select jsonb_agg(to_jsonb(i) order by i.spoils_at nulls last, i.id) from public.inventory i where run_id = r), '[]'),
     'owned', coalesce((select jsonb_agg(item_id) from public.owned where run_id = r), '[]'),
     'counts', coalesce((select jsonb_object_agg(key, n) from public.daily_counts where run_id = r and day = public.et_date(now())), '{}'),
@@ -621,7 +625,12 @@ end $$;
 
 create function public.is_away(p_run bigint) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.activities where run_id = p_run and not done and ends_at > now()) $$;
+  select exists (select 1 from public.activities where run_id = p_run and not done and ends_at > now() and kind in ('work','workout','date')) $$;
+
+-- Reading and hobbies happen at home in the background, one at a time.
+create function public.bg_busy(p_run bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.activities where run_id = p_run and not done and ends_at > now() and kind in ('study','hobby')) $$;
 
 -- ---------- Player actions -------------------------------------------
 create function public.buy(p_item text, p_qty int default 1, p_name text default null) returns jsonb
@@ -799,7 +808,8 @@ declare g public.game_state; c public.catalog; mood text; mins int; reward jsonb
         asleep boolean; ill boolean; ends timestamptz;
 begin
   g := public.player_state();
-  if public.is_away(g.run_id) then perform public.fail('Edris is already out'); end if;
+  if p_kind in ('work','workout','date') and public.is_away(g.run_id) then perform public.fail('Edris is already out'); end if;
+  if p_kind in ('study','hobby') and public.bg_busy(g.run_id) then perform public.fail('He''s already busy with something at home'); end if;
   mood := public.mood_at(now());
   asleep := public.is_night(now()) and (g.awake_until is null or g.awake_until <= now());
   ill := g.sick or (g.poisoned_until is not null and g.poisoned_until > now());
@@ -906,7 +916,7 @@ begin
     when 'work' then 'Sent you to work at ' || c.name
     when 'date' then 'Took you on a date: ' || c.name
     when 'workout' then 'Sent you to work out at ' || c.name
-    when 'study' then 'Sent you to the library'
+    when 'study' then 'Gave you a library book to read'
     else 'Started ' || c.name end);
   return public.get_state();
 end $$;

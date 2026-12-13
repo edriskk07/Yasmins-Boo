@@ -6,12 +6,15 @@ let LIST = [];           // catalog in order
 let view = "home";
 let sub = { kitchen: "fridge", shop: "food", grow: "school", dates: "dates", phone: "messages" };
 let busy = false;
-let lastActivityId = null;
+let lastActivityId = null, lastTaskId = null;
+let drawer = false;       // fridge drawer open on Home
+let lastJSON = "";
 
 const ITEM_ART = { cup_ramen: "ramen", canned_beans: "can", canned_soup: "can", canned_tuna: "can", spam: "can", banana: "banana", pbj: "pbj", hot_dog: "burger", frozen_pizza: "pizza", burger_meal: "burger", tacos: "taco", chicken_meal: "burger", rice_bowl: "bowl", shawarma: "shawarma", pho: "bowl", mandi: "bowl", pizza: "pizza", sushi: "sushi", steak: "steak", lobster: "steak", wagyu: "steak", tasting_menu: "steak", ice_cream: "cake", cake: "cake", kunafa: "cake", bottled_water: "water", soda: "soda", gatorade: "soda", coconut_water: "juice", karak: "coffee", iced_coffee: "coffee", qamaria_coffee: "coffee", boba: "boba", smoothie: "juice", matcha: "coffee", fresh_juice: "juice", mocktail: "juice", medicine: "pill", flowers: "flower", chocolate: "gift", teddy: "gift", jewelry: "gift", apartment: "key", house: "key" };
 const itemArt = (id) => ART.items[ITEM_ART[id]] || ART.items.gift;
 const owns = (id) => S.owned.includes(id);
 const away = () => S.activity && new Date(S.activity.ends_at).getTime() > nowMs();
+const homeTask = () => S.task && new Date(S.task.ends_at).getTime() > nowMs() ? S.task : null;
 const asleep = () => S.night && !S.awake;
 const today = (k) => (S.counts && S.counts[k]) || 0;
 
@@ -24,7 +27,9 @@ async function loadCatalog() {
 async function refresh() {
   const { data, error } = await sb.rpc("get_state");
   if (error) return toast(niceError(error), true);
-  setS(data); render();
+  const j = JSON.stringify({ ...data, now: 0 });
+  setS(data);
+  if (j !== lastJSON) { lastJSON = j; render(); }
 }
 function setS(data) { const keep = S && S.lastEdrisMsg; S = data; if (S) S.lastEdrisMsg = keep; syncClock(S && S.now); }
 async function act(fn, args = {}, okMsg) {
@@ -60,10 +65,15 @@ function render() {
   if (!S) return;
   if (!S.alive) return renderEnd();
   const keepScroll = $(".main")?.scrollTop || 0;
+  const drawerScroll = $("#drawerList")?.scrollLeft || 0;
+  const sheet = $("#sheet"); if (sheet) sheet.remove();
   const body = { home: homeView, kitchen: kitchenView, shop: shopView, work: workView, grow: growView, dates: datesView }[view]();
   root.innerHTML = `${hudHTML()}<main class="main ${view === "home" ? "scene-mode" : ""}">${body}</main>${navHTML()}`;
   if (view !== "home") $(".main").scrollTop = keepScroll;
+  if ($("#drawerList")) $("#drawerList").scrollLeft = drawerScroll;
+  if (sheet) root.appendChild(sheet);
   wire();
+  tick();
 }
 
 // ---------------------------------------------------------------- home
@@ -123,23 +133,54 @@ function homeView() {
       <div class="progress" style="width:100%"><div data-from="${a.started_at}" data-until="${a.ends_at}" style="width:0;background:#F2933A"></div></div>
       <div style="font-size:13px;font-weight:800" data-left="${a.ends_at}"></div></div></div>`;
   }
+  const task = homeTask();
+  if (task) ov += `<div class="overlay" style="left:10px;top:${(lastMsg && !away() ? 96 : 14) + (mood && !away() ? 52 : 0)}px"><div class="moodbadge" style="background:#fff;color:var(--ink);border:2.5px solid var(--ol);display:flex;align-items:center;gap:6px">${icon(task.kind === "study" ? "book" : "brush")}<span>${esc(CAT[task.ref_id].name)} · <span data-left="${task.ends_at}"></span></span></div></div>`;
   const chores = [];
   if (st.plant_stage > 0 && !st.plant_dead && st.plant_watered_on !== todayET()) chores.push(`<button class="btn sm w" data-act="water">${icon("thirst")} Water plant</button>`);
   if (st.cat_name && st.cat_fed_on !== todayET()) chores.push(`<button class="btn sm w" data-act="feedCat">Feed ${esc(st.cat_name)} $3</button>`);
-  if (chores.length && !billDue) ov += `<div class="chores">${chores.join("")}</div>`;
+  if (chores.length && !billDue && !drawer) ov += `<div class="chores">${chores.join("")}</div>`;
+  if (drawer && !away()) ov += drawerHTML();
 
   // action buttons
   let actions;
   if (away()) actions = `<button class="btn big w" data-go="shop">Shop while he's out</button>`;
-  else if (asleep()) actions = `<button class="btn o" data-go="kitchen">Feed</button><button class="btn" data-act="wake">Wake him up (−5 Fun)</button>`;
+  else if (asleep()) actions = `<button class="btn o" data-act="drawer">${drawer ? "Close fridge" : "Feed"}</button><button class="btn" data-act="wake">Wake him up (−5 Fun)</button>`;
   else {
     const j = CAT[st.job_id];
-    actions = `<button class="btn o" data-go="kitchen">Feed</button><button class="btn b" data-act="tap">Tap water ${today("tap_water")}/5</button>` +
+    actions = `<button class="btn o" data-act="drawer">${drawer ? "Close fridge" : "Feed"}</button><button class="btn b" data-act="tap">Tap water ${today("tap_water")}/5</button>` +
       (j ? `<button class="btn" data-act="work">Work</button>` : `<button class="btn" data-go="work">Get a job</button>`);
   }
   return `<div class="scene" style="background:${st.home === "house" ? "#FBE3D4" : st.home === "apartment" ? "#D8E6E4" : "#CFE3FA"}"><div class="stage">${layers}</div>${ov}</div><div class="actions">${actions}</div>`;
 }
 function todayET() { return new Date(nowMs()).toLocaleDateString("en-CA", { timeZone: "America/New_York" }); }
+
+// fridge drawer: slides up over the scene; drag food up onto Edris
+function drawerHTML() {
+  const now = nowMs(), groups = {};
+  const items = [...S.inventory.filter((i) => i.location === "fridge"), ...S.inventory.filter((i) => i.location === "pantry")];
+  const cards = [];
+  items.forEach((it) => {
+    if (it.location === "pantry") { if (groups[it.item_id]) { groups[it.item_id].n++; return; } groups[it.item_id] = { n: 1 }; }
+    cards.push(it);
+  });
+  const cell = (it) => {
+    const c = CAT[it.item_id];
+    let tag = "", col = "#fff", rotten = false;
+    if (it.spoils_at) {
+      const left = new Date(it.spoils_at) - now, total = new Date(it.spoils_at) - new Date(it.bought_at);
+      if (left <= 0) { rotten = true; tag = "Rotten"; col = "#FFE3E4"; }
+      else if (left <= total * 0.3) { tag = "Risky"; col = "#FFF4D1"; }
+      else tag = fmtLeft(left);
+    } else tag = "x" + groups[it.item_id].n;
+    const crave = S.craving && S.craving.item_id === it.item_id;
+    return `<div class="dcell ${rotten ? "" : "dragme"}" data-inv="${it.id}" style="background:${col};${crave ? "border-color:#E8A317;box-shadow:0 3px 0 #E8A317" : ""}">
+      <div class="art" style="${rotten ? "filter:grayscale(.7)" : ""}">${itemArt(it.item_id)}</div>
+      <div class="dname">${esc(c.name)}</div><div class="dtag">${crave ? "Craving!" : tag}</div>
+      ${rotten ? `<button class="btn sm r" data-throw="${it.id}" aria-label="Throw out" style="height:26px;padding:0 8px">${icon("trash")}</button>` : ""}</div>`;
+  };
+  return `<div class="drawer" id="drawer"><div class="row" style="justify-content:space-between;padding:0 4px"><span class="name">Drag food up onto Edris</span><span class="meta">${S.state.home === "parents" ? "Your shelf" : "Fridge"} ${S.inventory.filter((i) => i.location === "fridge").length}/${S.fridge_slots}</span></div>
+    <div class="dlist" id="drawerList">${cards.length ? cards.map(cell).join("") : `<div class="empty" style="padding:14px">Nothing to eat. Buy food in the Shop.</div>`}</div></div>`;
+}
 
 // ---------------------------------------------------------------- kitchen
 function effChips(c, mult = 1) {
@@ -163,7 +204,7 @@ function kitchenView() {
     } else status = `<span class="chip c-no">Never spoils${count > 1 ? " · x" + count : ""}</span>`;
     const crave = S.craving && S.craving.item_id === it.item_id ? `<span class="chip c-warn">Craving! double Fun</span>` : "";
     return `<div class="${cls}" style="${rotten ? "background:#FFE3E4" : ""}"><div class="row">
-      <div class="art ${rotten ? "" : "dragart"}" data-drag="${it.id}" style="${rotten ? "filter:grayscale(.7)" : ""}">${itemArt(it.item_id)}</div>
+      <div class="art" style="${rotten ? "filter:grayscale(.7)" : ""}">${itemArt(it.item_id)}</div>
       <div class="grow"><div class="name">${esc(c.name)}</div><div class="chips">${effChips(c)}${status}${crave}</div></div>
       ${rotten ? `<button class="btn sm r" data-throw="${it.id}" aria-label="Throw out">${icon("trash")}</button>` : `<button class="btn sm o" data-feed="${it.id}">Feed</button>`}
     </div></div>`;
@@ -176,12 +217,12 @@ function kitchenView() {
     list = Object.values(groups).length ? Object.values(groups).map((g) => card(g[0], g.length)).join("") : `<div class="empty">The pantry is empty. Canned food and bottled drinks go here.</div>`;
   }
   const label = S.state.home === "parents" ? "Your shelf" : "Fridge";
-  const blocked = away() ? "Edris is out right now" : "Drag food onto Edris to feed him, or tap Feed";
+  const blocked = away() ? "Edris is out right now" : "Tap Feed here, or open the fridge on Home and drag food onto him";
   return `<div class="pad">
     <div class="title"><h1>Kitchen</h1><span>${label} ${fridge.length}/${S.fridge_slots}</span></div>
     <div class="seg"><button data-sub="kitchen:fridge" class="${sub.kitchen === "fridge" ? "on" : ""}">Fridge</button><button data-sub="kitchen:pantry" class="${sub.kitchen === "pantry" ? "on" : ""}">Pantry</button></div>
     ${list}
-    <div class="dropzone" id="dropzone"><div class="face">${ART.edris[edrisFace(S)]}</div><div>${blocked}</div></div>
+    <div class="dropzone"><div class="face">${ART.edris[edrisFace(S)]}</div><div>${blocked}</div></div>
   </div>`;
 }
 
@@ -271,7 +312,10 @@ function growView() {
   const st = S.state, t = sub.grow;
   const sc = (n, ic, col, bg, v) => `<div class="statcard" style="background:${bg};color:${col}">${icon(ic)}<b style="color:var(--ink)">${v}</b><small style="color:var(--ink)">${n}</small><div class="progress" style="width:100%;height:9px"><div style="width:${v}%;background:${col}"></div></div></div>`;
   const busyWhy = away() ? "Out" : asleep() ? "Asleep" : st.sick || S.poisoned ? "Sick" : "";
+  const task = homeTask();
+  const homeWhy = task ? "Busy" : asleep() ? "Asleep" : st.sick || S.poisoned ? "Sick" : "";
   let body = "";
+  if (task && t !== "gym") body += `<div class="card" style="background:#EEE3FF"><div class="row"><div class="ico" style="background:#fff;color:var(--create)">${icon(task.kind === "study" ? "book" : "brush")}</div><div class="grow"><div class="meta" style="color:#5B2DB0">AT HOME · RUNS WHILE HE DOES OTHER THINGS</div><div class="name">${esc(CAT[task.ref_id].name)}</div><div class="progress" style="margin-top:4px"><div data-from="${task.started_at}" data-until="${task.ends_at}" style="width:0;background:var(--create)"></div></div></div><span class="meta" data-left="${task.ends_at}"></span></div></div>`;
   if (t === "school") {
     if (st.enrolled_id) {
       const c = CAT[st.enrolled_id], end = new Date(st.enrolled_until).getTime(), start = end - c.data.hours * 3600000;
@@ -280,7 +324,7 @@ function growView() {
         <div class="row" style="justify-content:space-between"><span class="meta" style="color:var(--ink)" data-left="${st.enrolled_until}"></span><span class="meta" style="color:#8F1A55">School stress −10 Fun/day</span></div></div>`;
     }
     const lib = CAT.library;
-    body += `<div class="card"><div class="row"><div class="ico" style="background:#DCE7FF;color:var(--know)">${icon("book")}</div><div class="grow"><div class="name">Library book</div><div class="meta">$2 · 30 min · ${today("library")}/3 today · ${st.library_k}/15 read</div></div><button class="btn sm" style="background:var(--know)" data-start="study:library" ${busyWhy || today("library") >= 3 || st.library_k >= 15 ? "disabled" : ""}>${busyWhy || "Read"}</button></div></div>`;
+    body += `<div class="card"><div class="row"><div class="ico" style="background:#DCE7FF;color:var(--know)">${icon("book")}</div><div class="grow"><div class="name">Library book</div><div class="meta">At home · $2 · 30 min · ${today("library")}/3 today · ${st.library_k}/15 read</div></div><button class="btn sm" style="background:var(--know)" data-start="study:library" ${homeWhy || today("library") >= 3 || st.library_k >= 15 ? "disabled" : ""}>${homeWhy || "Read"}</button></div></div>`;
     body += LIST.filter((c) => c.kind === "course").map((c) => {
       const done = owns(c.id), cur = st.enrolled_id === c.id, d = c.data;
       const needs = d.requires && !owns(d.requires) ? "Needs " + CAT[d.requires].name : st.knowledge < (d.min_k || 0) ? "Needs Knowledge " + d.min_k : "";
@@ -297,7 +341,7 @@ function growView() {
     body = `<div class="section">Gear</div>` + LIST.filter((c) => c.kind === "gear").map((c) => `<div class="card ${owns(c.id) ? "locked" : ""}"><div class="row"><div class="ico" style="background:#EEE3FF;color:var(--create)">${icon("brush")}</div><div class="grow"><div class="name">${esc(c.name)}</div><div class="chips"><span class="chip c-c">+${c.data.c} Creativity now</span></div></div>${owns(c.id) ? `<span class="chip c-ok">Owned</span>` : `<button class="btn sm y" data-buy="${c.id}" ${st.money < c.price ? "disabled" : ""}>${money(c.price)}</button>`}</div></div>`).join("") +
       `<div class="section">Activities</div>` + LIST.filter((c) => c.kind === "hobby").map((c) => {
         const d = c.data, gear = d.gear && !owns(d.gear), n = today("hobby:" + c.id);
-        return `<div class="card ${gear ? "locked" : ""}"><div class="row"><div class="ico" style="background:#EEE3FF;color:var(--create)">${icon(gear ? "lock" : "brush")}</div><div class="grow"><div class="name">${esc(c.name)}</div><div class="meta">${d.minutes} min · ${n}/${d.max_day} today${gear ? " · needs " + CAT[d.gear].name : ""}</div><div class="chips"><span class="chip c-c">+${d.c} Creativity</span>${d.fun ? `<span class="chip c-f">+${d.fun} Fun</span>` : ""}</div></div>${gear ? "" : `<button class="btn sm" style="background:var(--create)" data-start="hobby:${c.id}" ${busyWhy || n >= d.max_day || st.money < c.price ? "disabled" : ""}>${busyWhy || (c.price ? money(c.price) : "Start")}</button>`}</div></div>`;
+        return `<div class="card ${gear ? "locked" : ""}"><div class="row"><div class="ico" style="background:#EEE3FF;color:var(--create)">${icon(gear ? "lock" : "brush")}</div><div class="grow"><div class="name">${esc(c.name)}</div><div class="meta">${d.minutes} min · ${n}/${d.max_day} today${gear ? " · needs " + CAT[d.gear].name : ""}</div><div class="chips"><span class="chip c-c">+${d.c} Creativity</span>${d.fun ? `<span class="chip c-f">+${d.fun} Fun</span>` : ""}</div></div>${gear ? "" : `<button class="btn sm" style="background:var(--create)" data-start="hobby:${c.id}" ${homeWhy || n >= d.max_day || st.money < c.price ? "disabled" : ""}>${homeWhy || (c.price ? money(c.price) : "Start")}</button>`}</div></div>`;
       }).join("");
   }
   return `<div class="pad"><div class="title"><h1>Grow</h1></div>
@@ -343,6 +387,7 @@ function datesView() {
 // ---------------------------------------------------------------- phone sheet
 async function openPhone(tab) {
   if (tab) sub.phone = tab;
+  const typed = $("#msgForm input")?.value || "";
   const t = sub.phone, st = S.state;
   let body = "", compose = "";
   if (t === "messages") {
@@ -379,6 +424,7 @@ async function openPhone(tab) {
     if (a) { const days = a.dataset.act === "payBill3" ? 3 : 1; act("pay_bill", { p_days: days }, days === 3 ? "Prepaid 3 days" : "Rent paid").then(() => openPhone("bills")); }
   });
   const f = $("#msgForm");
+  if (f && typed) f.body.value = typed;
   if (f) f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const v = f.body.value.trim(); if (!v) return;
@@ -466,9 +512,10 @@ function wire() {
     if (d.throw) return act("throw_out", { p_inv: Number(d.throw) }, "Thrown out");
     if (d.job) return act("take_job", { p_job: d.job }, "New job!");
     if (d.enroll) return act("enroll", { p_course: d.enroll }, "Enrolled!");
-    if (d.start) { const [k, ref] = d.start.split(":"); return act("start", { p_kind: k, p_ref: ref }).then(() => { if (k !== "study") view = "home"; render(); }); }
+    if (d.start) { const [k, ref] = d.start.split(":"); return act("start", { p_kind: k, p_ref: ref }).then(() => { if (k === "workout" || k === "date") view = "home"; render(); }); }
     switch (d.act) {
       case "phone": return openPhone();
+      case "drawer": drawer = !drawer; return render();
       case "tap": return act("tap_water", {}, "Glug glug");
       case "work": return act("start", { p_kind: "work", p_ref: null }).then(() => { view = "home"; render(); });
       case "wake": return act("wake_up", {}, "He's up… grumpy");
@@ -480,31 +527,39 @@ function wire() {
       case "newLife": return act("new_life").then(() => { view = "home"; render(); });
     }
   };
-  setupDrag();
+  setupDrawerDrag();
 }
 function squish() { const c = $("#edrisChar"); if (c) { c.classList.remove("squish"); void c.offsetWidth; c.classList.add("squish"); } }
 
-// drag food onto Edris
-function setupDrag() {
-  const zone = $("#dropzone"); if (!zone) return;
-  document.querySelectorAll("[data-drag]").forEach((el) => {
+// drag food from the drawer up onto Edris. Sideways swipes scroll the drawer; upward drags pick food up.
+function setupDrawerDrag() {
+  document.querySelectorAll(".dragme").forEach((el) => {
     el.addEventListener("pointerdown", (e) => {
-      if (away()) return;
-      e.preventDefault();
-      const ghost = document.createElement("div");
-      ghost.className = "ghost"; ghost.innerHTML = el.innerHTML; document.body.appendChild(ghost);
+      if (e.target.closest("button")) return;
+      const sx = e.clientX, sy = e.clientY;
+      let ghost = null;
+      const target = () => $("#edrisChar");
+      const over = (ev) => { const t = target(); if (!t) return false; const r = t.getBoundingClientRect(); return ev.clientX > r.left - 20 && ev.clientX < r.right + 20 && ev.clientY > r.top - 20 && ev.clientY < r.bottom + 10; };
       const move = (ev) => {
+        if (!ghost) {
+          const dx = ev.clientX - sx, dy = ev.clientY - sy;
+          if (dy < -10 && Math.abs(dy) > Math.abs(dx)) {
+            ghost = document.createElement("div"); ghost.className = "ghost"; ghost.innerHTML = el.querySelector(".art").innerHTML; document.body.appendChild(ghost);
+            el.classList.add("lifted");
+          } else return;
+        }
+        ev.preventDefault();
         ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px";
-        const r = zone.getBoundingClientRect();
-        zone.classList.toggle("hot", ev.clientX > r.left && ev.clientX < r.right && ev.clientY > r.top && ev.clientY < r.bottom);
+        target()?.classList.toggle("hungry-hover", over(ev));
       };
-      const up = () => {
-        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
-        ghost.remove();
-        if (zone.classList.contains("hot")) { zone.classList.remove("hot"); act("feed", { p_inv: Number(el.dataset.drag) }, "Nom nom"); }
+      const up = (ev) => {
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        el.classList.remove("lifted");
+        if (!ghost) return;
+        ghost.remove(); target()?.classList.remove("hungry-hover");
+        if (ev.type === "pointerup" && over(ev)) act("feed", { p_inv: Number(el.dataset.inv) }, "Nom nom").then(squish);
       };
-      move(e);
-      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+      window.addEventListener("pointermove", move, { passive: false }); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
     });
   });
 }
@@ -521,6 +576,7 @@ function tick() {
   if (S.activity && new Date(S.activity.ends_at).getTime() <= n && lastActivityId !== S.activity.id) {
     lastActivityId = S.activity.id; refresh();
   }
+  if (S.task && new Date(S.task.ends_at).getTime() <= n && lastTaskId !== S.task.id) { lastTaskId = S.task.id; refresh(); }
 }
 
 // latest message from Edris for the speech bubble
@@ -538,9 +594,12 @@ async function start() {
     return;
   }
   await refresh(); await loadBubble(); render();
-  subscribeLive(async () => { await refresh(); await loadBubble(); if (isPhoneOpen()) openPhone(); else render(); });
+  subscribeLive(["messages", "moods", "cravings"], async () => {
+    await loadBubble(); lastJSON = ""; await refresh();
+    if (isPhoneOpen() && sub.phone === "messages") openPhone("messages");
+  });
   setInterval(tick, 1000);
-  setInterval(() => { if (!busy && !isPhoneOpen()) refresh(); }, 60000);
+  setInterval(() => { if (!busy) refresh(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 
