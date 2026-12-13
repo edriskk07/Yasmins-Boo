@@ -1,0 +1,81 @@
+// Edris's control panel.
+const root = $("#app");
+let S = null, CAT = {}, LIST = [];
+let busy = false;
+
+async function load() {
+  const [{ data: cat, error: e1 }, { data: st, error: e2 }] = await Promise.all([
+    LIST.length ? Promise.resolve({ data: LIST }) : sb.from("catalog").select("*").order("kind").order("sort"),
+    sb.rpc("get_state"),
+  ]);
+  if (e1 || e2) return toast(niceError(e1 || e2), true);
+  LIST = cat; CAT = Object.fromEntries(cat.map((c) => [c.id, c]));
+  S = st; syncClock(S.now);
+  const [{ data: msgs }, { data: logs }] = await Promise.all([
+    sb.from("messages").select("*").order("created_at", { ascending: true }).limit(200),
+    sb.from("log").select("*").order("created_at", { ascending: false }).limit(40),
+  ]);
+  S.msgs = msgs || []; S.logs = logs || [];
+  render();
+  if (S.unread) sb.rpc("mark_read");
+}
+async function act(fn, args, ok) {
+  if (busy) return; busy = true;
+  const { error } = await sb.rpc(fn, args);
+  busy = false;
+  if (error) return toast(niceError(error), true);
+  if (ok) toast(ok);
+  await load();
+}
+
+function render() {
+  const keep = $("#msgInput")?.value || "";
+  const alive = S.alive, st = S.state, a = S.activity;
+  let status = "";
+  if (!alive) status = `<div class="card dark" style="color:#fff"><div class="name">Edris is ${S.last_run?.end_reason === "won" ? "married!" : S.last_run?.end_reason === "evicted" ? "evicted" : "dead"}</div><div class="meta" style="color:#D8CFF2">${esc(S.last_run?.summary?.cause || "")} · waiting for Yasmin to start a new life</div></div>`;
+  else {
+    const where = a && new Date(a.ends_at).getTime() > nowMs() ? `${a.kind === "work" ? "At work: " : a.kind === "date" ? "On a date: " : ""}${esc(CAT[a.ref_id]?.name)} · back ${clock(a.ends_at)}` : S.night && !S.awake ? "Asleep" : "Home";
+    status = `<div class="card" style="display:flex;flex-direction:column;gap:8px">
+      <div class="row" style="justify-content:space-between"><span class="meta">YOU IN HER GAME · DAY ${S.day}</span><span class="name" style="font-size:16px">${money(st.money)}</span></div>
+      ${barsHTML(st)}
+      <div class="chips"><span class="chip c-no">${where}</span><span class="chip c-k">K ${st.knowledge}</span><span class="chip c-c">C ${st.creativity}</span><span class="chip c-s">S ${st.strength}</span>${st.job_id ? `<span class="chip c-ok">${esc(CAT[st.job_id]?.name)}</span>` : ""}${st.sick || S.poisoned ? `<span class="chip c-bad">Sick</span>` : ""}</div></div>`;
+  }
+  const cur = S.mood && new Date(S.mood.expires_at).getTime() > nowMs() ? S.mood : null;
+  const moods = Object.entries(MOODS).map(([m, e]) => `<button class="${cur && cur.mood === m ? "on" : ""}" data-mood="${esc(m)}" style="border:2.5px solid var(--ol);border-radius:14px;padding:7px 5px;background:${cur && cur.mood === m ? "var(--purple)" : "#fff"};color:${cur && cur.mood === m ? "#fff" : "var(--ink)"};display:flex;flex-direction:column;align-items:center;gap:1px"><span class="fred" style="font-size:14.5px;font-weight:600">${m}</span><span style="font-size:10.5px;font-weight:800;opacity:.85;font-family:Nunito">${e}</span></button>`).join("");
+  const foods = LIST.filter((c) => c.kind === "food" || c.kind === "drink");
+  const crave = S.craving ? `<div class="chip c-warn" style="font-size:12.5px">Current: ${esc(CAT[S.craving.item_id]?.name)} · ${fmtLeft(new Date(S.craving.expires_at) - nowMs())} left</div>` : "";
+  root.innerHTML = `<main class="main" style="background:#F1ECFF"><div class="pad">
+    <div class="row"><div class="face" style="width:52px;height:52px">${ART.edris[alive ? edrisFace(S) : "sleepy"]}</div><div class="grow"><div class="name" style="font-size:23px">Edris panel</div><div class="meta" style="color:#2F8A4E">${lastSeen()}</div></div><button class="btn sm w" id="logout">Log out</button></div>
+    ${status}
+    <div class="row" style="justify-content:space-between"><span class="name" style="font-size:18px">Your mood</span><span class="meta" style="color:#8F1A55">${cur ? `${esc(cur.mood)} · ends ${clock(cur.expires_at)}` : "None set"}</span></div>
+    <div class="grid3">${moods}</div>
+    ${cur ? `<button class="btn sm w" data-clear>Clear mood</button>` : ""}
+    <div class="name" style="font-size:18px">Post a craving</div>
+    ${crave}
+    <form class="row" id="craveForm" style="gap:8px"><select class="field" name="item" style="flex:2">${foods.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><select class="field" name="h" style="flex:1">${[1, 2, 3, 4, 6, 8, 12].map((h) => `<option value="${h}" ${h === 3 ? "selected" : ""}>${h}h</option>`).join("")}</select><button class="btn o" ${alive ? "" : "disabled"}>Post</button></form>
+    <div class="name" style="font-size:18px">Messages</div>
+    <div class="card" style="display:flex;flex-direction:column;gap:7px;max-height:300px;overflow-y:auto" id="thread">${S.msgs.map((m) => `<div class="msg ${m.sender === "edris" ? "me" : "them"}">${esc(m.body)}<small>${clock(m.created_at)}</small></div>`).join("") || `<div class="empty">No messages yet.</div>`}</div>
+    <form class="row" id="msgForm" style="gap:8px"><input class="field" id="msgInput" name="body" maxlength="500" placeholder="Message Yasmin…" autocomplete="off"><button class="btn" style="width:50px;height:46px" aria-label="Send">${icon("send")}</button></form>
+    <div class="name" style="font-size:18px">Activity</div>
+    <div class="card" style="display:flex;flex-direction:column;gap:6px">${S.logs.map((l) => `<div class="row" style="font-size:13px;font-weight:700"><span style="width:9px;height:9px;border-radius:50%;flex:none;border:1.5px solid var(--ol);background:${l.actor === "edris" ? "#6D3FD8" : l.actor === "yasmin" ? "#EC5FA6" : "#F2933A"}"></span><span class="grow">${esc(l.text)}</span><span class="meta">${clock(l.created_at)}</span></div>`).join("") || `<div class="empty">Nothing yet.</div>`}</div>
+  </div></main>`;
+  const th = $("#thread"); th.scrollTop = th.scrollHeight;
+  $("#msgInput").value = keep;
+  $("#logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  root.querySelectorAll("[data-mood]").forEach((b) => (b.onclick = () => act("set_mood", { p_mood: b.dataset.mood }, "Mood set for 8 hours")));
+  const cl = $("[data-clear]"); if (cl) cl.onclick = () => act("set_mood", { p_mood: null }, "Mood cleared");
+  $("#craveForm").onsubmit = (e) => { e.preventDefault(); act("post_craving", { p_item: e.target.item.value, p_hours: Number(e.target.h.value) }, "Craving posted"); };
+  $("#msgForm").onsubmit = (e) => { e.preventDefault(); const v = e.target.body.value.trim(); if (!v) return; e.target.body.value = ""; act("send_message", { p_body: v }); };
+}
+function lastSeen() {
+  const y = S.logs.find((l) => l.actor === "yasmin");
+  return y ? `Yasmin was last active ${fmtLeft(nowMs() - new Date(y.created_at).getTime())} ago` : "Yasmin hasn't played yet";
+}
+
+async function start() {
+  root.innerHTML = `<div class="loginwrap"><p>Loading…</p></div>`;
+  await load();
+  subscribeLive(load);
+  setInterval(() => { if (!busy && document.activeElement?.id !== "msgInput") load(); }, 60000);
+}
+boot(root, "edris", "Edris control panel", start);
