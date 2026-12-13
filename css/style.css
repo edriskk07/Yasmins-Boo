@@ -142,7 +142,7 @@ svg{display:block}
 .polaroid{background:#fff;border:2.5px solid var(--ol);padding:6px 6px 10px;border-radius:4px;text-align:center;font-size:12px;font-weight:800;box-shadow:0 3px 0 rgba(59,42,34,.2)}
 .polaroid .pic{height:70px;border-radius:2px;background:var(--pink);display:flex;align-items:center;justify-content:center;color:#B8226E;margin-bottom:5px}
 .polaroid .pic svg{width:30px;height:30px}
-.spin{opacity:.6;pointer-events:none}
+.spin{pointer-events:none}
 @media (min-width:481px){.app{border-left:3px solid var(--ol);border-right:3px solid var(--ol)}}
 
 /* fridge drawer on Home */

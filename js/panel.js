@@ -32,7 +32,8 @@ function render() {
   const keep = $("#msgInput")?.value || "";
   const alive = S.alive, st = S.state, a = S.activity;
   let status = "";
-  if (!alive) status = `<div class="card dark" style="color:#fff"><div class="name">Edris is ${S.last_run?.end_reason === "won" ? "married!" : S.last_run?.end_reason === "evicted" ? "evicted" : "dead"}</div><div class="meta" style="color:#D8CFF2">${esc(S.last_run?.summary?.cause || "")} · waiting for Yasmin to start a new life</div></div>`;
+  if (!alive && !S.last_run) status = `<div class="card"><div class="name">Waiting for Yasmin</div><div class="meta">Edris's first life starts the first time she logs in.</div></div>`;
+  else if (!alive) status = `<div class="card dark" style="color:#fff"><div class="name">Edris is ${S.last_run?.end_reason === "won" ? "married!" : S.last_run?.end_reason === "evicted" ? "evicted" : "dead"}</div><div class="meta" style="color:#D8CFF2">${esc(S.last_run?.summary?.cause || "")} · waiting for Yasmin to start a new life</div></div>`;
   else {
     const where = a && new Date(a.ends_at).getTime() > nowMs() ? `${a.kind === "work" ? "At work: " : a.kind === "date" ? "On a date: " : ""}${esc(CAT[a.ref_id]?.name)} · back ${clock(a.ends_at)}` : S.night && !S.awake ? "Asleep" : "Home";
     status = `<div class="card" style="display:flex;flex-direction:column;gap:8px">
@@ -69,7 +70,9 @@ function render() {
 }
 function lastSeen() {
   const y = S.logs.find((l) => l.actor === "yasmin");
-  return y ? `Yasmin was last active ${fmtLeft(nowMs() - new Date(y.created_at).getTime())} ago` : "Yasmin hasn't played yet";
+  if (!y) return "Yasmin hasn't played yet";
+  const ago = nowMs() - new Date(y.created_at).getTime();
+  return ago < 60000 ? "Yasmin is playing right now" : `Yasmin was last active ${fmtLeft(ago)} ago`;
 }
 
 async function start() {

@@ -214,7 +214,7 @@ function kitchenView() {
     return `<div class="${cls}" style="${rotten ? "background:#FFE3E4" : ""}"><div class="row">
       <div class="art" style="${rotten ? "filter:grayscale(.7)" : ""}">${itemArt(it.item_id)}</div>
       <div class="grow"><div class="name">${esc(c.name)}</div><div class="chips">${effChips(c)}${status}${crave}</div></div>
-      ${rotten ? `<button class="btn sm r" data-throw="${it.id}" aria-label="Throw out">${icon("trash")}</button>` : `<button class="btn sm o" data-feed="${it.id}">Feed</button>`}
+      ${rotten ? `<button class="btn sm r" data-throw="${it.id}" aria-label="Throw out">${icon("trash")}</button>` : `<button class="btn sm o" data-feed="${it.id}" ${away() ? "disabled" : ""}>Feed</button>`}
     </div></div>`;
   };
   let list;
