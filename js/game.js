@@ -561,7 +561,7 @@ function renderEnd() {
       <div style="width:220px">${TOMB}</div>
       ${summaryCard(sm)}
       <button class="btn big y" data-act="newLife">Start a new life</button>
-      ${past.length > 1 ? `<div class="card" style="width:100%;text-align:left;color:var(--ink)"><div class="name">Past lives</div>${past.map((p, i) => `<div class="meta" style="color:var(--ink)">Life ${S.past_lives.length - i}: ${p.summary?.days ?? "?"} days · ${esc(p.summary?.best_job || "no job")} · ${p.end_reason}</div>`).join("")}</div>` : ""}
+      ${past.length > 1 ? `<div class="card" style="width:100%;text-align:left;color:var(--ink)"><div class="name">Past lives</div>${past.map((p, i) => `<div class="meta" style="color:var(--ink)">Life ${S.past_lives.length - i}: ${p.summary?.days ?? "?"} ${p.summary?.days === 1 ? "day" : "days"} · ${esc(p.summary?.best_job || "no job")} · ${p.end_reason}</div>`).join("")}</div>` : ""}
     </div></main>`;
   }
   wire();
@@ -569,7 +569,7 @@ function renderEnd() {
 function summaryCard(sm) {
   const cell = (a, b) => `<div><div class="meta">${a}</div><div class="name" style="font-size:18px">${b}</div></div>`;
   return `<div class="card" style="width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;text-align:left;color:var(--ink)">
-    ${cell("Survived", (sm.days ?? "?") + " days")}${cell("Best job", esc(sm.best_job || "None"))}${cell("Money earned", money(sm.earned))}${cell("Canned meals", sm.canned_meals ?? 0)}${cell("Trips", sm.trips ?? 0)}${cell("Home", sm.home === "parents" ? "Mom and Dad's" : esc(sm.home || ""))}</div>`;
+    ${cell("Survived", (sm.days ?? "?") + (sm.days === 1 ? " day" : " days"))}${cell("Best job", esc(sm.best_job || "None"))}${cell("Money earned", money(sm.earned))}${cell("Canned meals", sm.canned_meals ?? 0)}${cell("Trips", sm.trips ?? 0)}${cell("Home", sm.home === "parents" ? "Mom and Dad's" : esc(sm.home || ""))}</div>`;
 }
 
 // ---------------------------------------------------------------- events
