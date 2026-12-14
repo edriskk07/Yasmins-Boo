@@ -8,6 +8,7 @@ let sub = { kitchen: "fridge", shop: "food", grow: "school", dates: "dates", pho
 let busy = false;
 let lastActivityId = null, lastTaskId = null;
 let drawer = false;       // fridge drawer open on Home
+let drawerAnim = false;   // slide up only at the moment it opens, never on refreshes
 let lastJSON = "";
 let reaction = null;      // { text, until } speech bubble over Yasmin
 const LOOK = () => lookFor(S);
@@ -21,11 +22,39 @@ const asleep = () => S.night && !S.awake;
 const today = (k) => (S.counts && S.counts[k]) || 0;
 
 // ---------------------------------------------------------------- data
+let BASE = [], tuneKey = null, dragging = false, pendingRender = false;
 async function loadCatalog() {
   const { data, error } = await sb.from("catalog").select("*").order("kind").order("sort");
   if (error) throw error;
-  LIST = data; CAT = Object.fromEntries(data.map((c) => [c.id, c]));
+  BASE = data; applyTuning(true);
 }
+// Prices, pay and rent follow the multipliers Edris sets in his panel (same math as the database).
+const tuned = () => (S && S.settings) || {};
+const up = (x) => Math.max(1, Math.ceil(x - 1e-9));
+function applyTuning(force) {
+  const t = tuned(), key = JSON.stringify(t);
+  if (!force && key === tuneKey) return;
+  tuneKey = key;
+  const all = +t.price_all || 1, food = +t.price_food || 1, pay = +t.pay_rate || 1;
+  LIST = BASE.map((c) => {
+    const n = { ...c, data: { ...c.data } };
+    if (c.price) n.price = up(c.price * all * (["food", "drink", "medicine"].includes(c.kind) ? food : 1));
+    if (c.kind === "job") n.data.pay = Math.round(c.data.pay * pay);
+    if (c.kind === "home") n.data.bill = up(c.data.bill * all);
+    return n;
+  });
+  CAT = Object.fromEntries(LIST.map((c) => [c.id, c]));
+}
+// What each activity takes out of him per hour [Hunger, Thirst, Fun], same as the database.
+const COST = { work: [4, 4, 3], workout: [12, 0, 0], study: [2, 0, 8], hobby: [3, 3, 0], date: [4, 4, 0] };
+function costChips(kind, minutes, extraThirst = 0, allInclusive = false) {
+  if (allInclusive) return `<span class="chip c-ok">All-inclusive</span>`;
+  const t = tuned(), [h, th, f] = COST[kind];
+  const amt = (r, mul) => (r ? Math.max(1, Math.ceil((r * minutes) / 60)) * mul : 0);
+  const H = Math.round(amt(h, +t.hunger_rate || 1)), T = Math.round(amt(th, +t.thirst_rate || 1) + extraThirst), F = Math.round(amt(f, +t.fun_rate || 1));
+  return (H ? `<span class="chip c-h">−${H} ${icon("hunger")}</span>` : "") + (T ? `<span class="chip c-t">−${T} ${icon("thirst")}</span>` : "") + (F ? `<span class="chip c-f">−${F} ${icon("fun")}</span>` : "");
+}
+const catFood = () => up(3 * (+tuned().price_all || 1));
 async function refresh() {
   const { data, error } = await sb.rpc("get_state");
   if (error) return toast(niceError(error), true);
@@ -36,6 +65,7 @@ async function refresh() {
 function setS(data) {
   const prev = S;
   const keep = prev && prev.lastEdrisMsg; S = data; if (S) S.lastEdrisMsg = keep; syncClock(S && S.now);
+  if (BASE.length) applyTuning();
   if (prev && prev.alive && S && S.alive) {
     const wasOut = prev.activity && !S.activity;
     if (wasOut && S.state.money > prev.state.money) Sfx.play("cash");
@@ -74,6 +104,7 @@ function navHTML() {
 
 function render() {
   if (!S) return;
+  if (dragging) { pendingRender = true; return; }
   if (!S.alive) return renderEnd();
   const keepScroll = $(".main")?.scrollTop || 0;
   const drawerScroll = $("#drawerList")?.scrollLeft || 0;
@@ -158,6 +189,9 @@ function homeView() {
   if (S.craving) ov += `<div class="overlay" style="right:12px;top:74px;max-width:160px"><button class="card" data-go="kitchen" style="padding:6px 10px;text-align:left;font-family:Nunito"><div class="meta" style="color:#8A5A00">CRAVING · ${fmtLeft(new Date(S.craving.expires_at) - nowMs())}</div><div class="name" style="font-size:14px">${esc(CAT[S.craving.item_id]?.name)}</div></button></div>`;
   const billDue = st.home !== "parents" && (!st.bills_paid_through || st.bills_paid_through < todayET());
   const warn = [];
+  const fh = tuned().fire_hours || 12;
+  if (st.job_id && tuned().fire_enabled !== false && st.job_missed_h >= fh * 0.5 && !away())
+    warn.push(`<div class="banner">${icon("work")}<span class="grow">No shift at ${esc(CAT[st.job_id].name)} in ${Math.floor(st.job_missed_h)}h. At ${fh}h he's fired.</span><button class="btn sm" data-act="work">Work</button></div>`);
   if (billDue) warn.push(`<div class="banner">${icon("bill")}<span class="grow">Rent ${money(S.bill)} is due by midnight or Edris gets evicted</span><button class="btn sm r" data-act="payBill">Pay</button></div>`);
   const low = [["hunger", "Hunger", "Feed him soon", "drawer"], ["thirst", "Thirst", "He needs a drink", "tap"], ["fun", "Fun", "Plan a date or a hobby", "dates"]].filter(([k]) => st[k] < 20);
   low.forEach(([k, n, tip, a]) => warn.push(`<div class="banner" style="background:#FFF4D1;color:#7A5A00">${icon(k)}<span class="grow">${n} is at ${Math.round(st[k])}. ${tip}${Number(st[k]) <= 0 ? " (he's sick)" : ""}</span>${away() ? "" : a === "dates" ? `<button class="btn sm y" data-go="dates">Dates</button>` : `<button class="btn sm o" data-act="${a}">${a === "tap" ? "Water" : "Feed"}</button>`}</div>`));
@@ -176,7 +210,7 @@ function homeView() {
   if (task) ov += `<div class="overlay" style="left:10px;top:${(lastMsg && !away() ? 96 : 14) + (mood && !away() ? 52 : 0)}px"><div class="moodbadge" style="background:#fff;color:var(--ink);border:2.5px solid var(--ol);display:flex;align-items:center;gap:6px">${icon(task.kind === "study" ? "book" : "brush")}<span>${task.kind === "study" ? "Studying" : esc(CAT[task.ref_id].name)} · <span data-left="${task.ends_at}"></span></span></div></div>`;
   const chores = [];
   if (st.plant_stage > 0 && !st.plant_dead && st.plant_watered_on !== todayET()) chores.push(`<button class="btn sm w" data-act="water">${icon("thirst")} Water plant</button>`);
-  if (st.cat_name && st.cat_fed_on !== todayET()) chores.push(`<button class="btn sm w" data-act="feedCat">Feed ${esc(st.cat_name)} $3</button>`);
+  if (st.cat_name && st.cat_fed_on !== todayET()) chores.push(`<button class="btn sm w" data-act="feedCat">Feed ${esc(st.cat_name)} ${money(catFood())}</button>`);
   if (chores.length && !warn.length && !drawer) ov += `<div class="chores">${chores.join("")}</div>`;
   if (drawer && !away()) ov += drawerHTML();
 
@@ -217,7 +251,8 @@ function drawerHTML() {
       <div class="dname">${esc(c.name)}</div><div class="dtag">${crave ? "Craving!" : tag}</div>
       ${rotten ? `<button class="btn sm r" data-throw="${it.id}" aria-label="Throw out" style="height:26px;padding:0 8px">${icon("trash")}</button>` : ""}</div>`;
   };
-  return `<div class="drawer" id="drawer"><div class="row" style="justify-content:space-between;padding:0 4px"><span class="name">Drag food up onto Edris</span><span class="meta">${S.state.home === "parents" ? "Your shelf" : "Fridge"} ${S.inventory.filter((i) => i.location === "fridge").length}/${S.fridge_slots}</span></div>
+  const anim = drawerAnim; drawerAnim = false;
+  return `<div class="drawer ${anim ? "anim" : ""}" id="drawer"><div class="row" style="justify-content:space-between;padding:0 4px"><span class="name">Drag food up onto Edris</span><span class="meta">${S.state.home === "parents" ? "Your shelf" : "Fridge"} ${S.inventory.filter((i) => i.location === "fridge").length}/${S.fridge_slots}</span></div>
     <div class="dlist" id="drawerList">${cards.length ? cards.map(cell).join("") : `<div class="empty" style="padding:14px">Nothing to eat. Buy food in the Shop.</div>`}</div></div>`;
 }
 
@@ -297,7 +332,7 @@ function shopView() {
   } else if (t === "gifts") {
     body = LIST.filter((c) => c.kind === "gift").map((c) => `<div class="card"><div class="row"><div class="art">${itemArt(c.id)}</div><div class="grow"><div class="name">${esc(c.name)} for Yasmin</div><div class="chips"><span class="chip c-f">${icon("fun")}+${c.data.fun}</span></div></div>${buyBtn(c, 'style="height:34px"')}</div></div>`).join("");
   } else {
-    const homes = [["parents", "Mom and Dad's house", 0, "Free. One fridge shelf (4 slots), 4 decor slots, 11 PM curfew on dates."], ["apartment", "Apartment", 600, "Your own fridge, 8 decor slots, no curfew, sleeps 15% better. Rent $15/day."], ["house", "House", 3500, "Bars drain 10% slower, 14 decor slots, backyard dates, and Yasmin can move in. Rent $40/day."]];
+    const homes = [["parents", "Mom and Dad's house", 0, "Free. One fridge shelf (4 slots), 4 decor slots, 11 PM curfew on dates."], ["apartment", "Apartment", 600, `Your own fridge, 8 decor slots, no curfew, sleeps 15% better. Rent ${money(CAT.apartment.data.bill)}/day.`], ["house", "House", 3500, `Bars drain 10% slower, 14 decor slots, backyard dates, and Yasmin can move in. Rent ${money(CAT.house.data.bill)}/day.`]];
     const order = ["parents", "apartment", "house"], cur = order.indexOf(st.home);
     body = homes.map(([id, n, p, d], i) => `<div class="card ${i < cur ? "locked" : ""}"><div class="row"><div class="art">${ART.items.key}</div><div class="grow"><div class="name">${n}</div><div class="meta">${d}</div></div>${i === cur ? `<span class="chip c-ok">Home</span>` : i === cur + 1 ? buyBtn(CAT[id], 'style="height:34px"') : i > cur ? `<span class="chip c-no">${icon("lock")} Later</span>` : ""}</div></div>`).join("") +
       (st.home !== "parents" ? `<div class="card"><div class="row"><div class="ico" style="background:#FFE3E4;color:#9B1C22">${icon("bill")}</div><div class="grow"><div class="name">Rent ${money(S.bill)}/day</div><div class="meta">Paid through ${st.bills_paid_through ? shortDate(st.bills_paid_through + "T12:00:00") : "—"}. Prepay up to 3 days ahead.</div></div><button class="btn sm" data-act="payBill">Pay a day</button></div></div>` : "");
@@ -332,6 +367,8 @@ function workView() {
     const back = new Date(nowMs() + j.data.minutes * 60000).toISOString();
     current = `<div class="card" style="background:var(--butter);display:flex;flex-direction:column;gap:8px">
       <div class="row"><div class="grow"><div class="meta" style="color:#8A5A00">CURRENT JOB</div><div class="name" style="font-size:21px">${esc(j.name)}</div></div><div style="text-align:right"><div class="name" style="font-size:20px">${money(j.data.pay)}</div><div class="meta">per ${j.data.minutes >= 60 ? j.data.minutes / 60 + " hr" : j.data.minutes + " min"} shift</div></div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><span class="meta" style="color:var(--ink)">Each shift costs</span>${costChips("work", j.data.minutes)}</div>
+      ${tuned().fire_enabled !== false ? `<div class="meta" style="color:${st.job_missed_h >= (tuned().fire_hours || 12) * 0.5 ? "#9B1C22" : "var(--mute)"}">Skip work for ${tuned().fire_hours || 12} waking hours and he's fired (${Math.floor(st.job_missed_h || 0)}h so far)</div>` : ""}
       <div class="row" style="gap:6px"><span class="meta" style="color:var(--ink)">Shifts today</span>${Array.from({ length: max }, (_, i) => `<span style="width:20px;height:10px;border-radius:5px;border:2px solid var(--ol);background:${i < done ? "#F2933A" : "#fff"}"></span>`).join("")}<span class="meta" style="color:var(--ink)">${done}/${max}</span></div>
       <button class="btn big" data-act="work" ${why ? "disabled" : ""}>${why || `Start shift · back at ${clock(back)}`}</button></div>`;
   }
@@ -339,8 +376,9 @@ function workView() {
   LIST.filter((c) => c.kind === "job").forEach((c) => (tiers[c.data.tier] = tiers[c.data.tier] || []).push(c));
   const len = (m) => (m >= 60 ? m / 60 + " hr" : m + " min");
   const jobs = Object.entries(tiers).map(([t, js]) => `<div class="section">Tier ${t} · ${len(js[0].data.minutes)} shifts</div>` + js.map((c) => {
-    const ok = qualifies(c.data), cur = c.id === st.job_id;
-    return `<div class="card ${ok ? "" : "locked"}" style="padding:8px 10px"><div class="row"><div class="grow"><div class="row" style="justify-content:space-between;gap:6px"><span class="name" style="font-size:15px">${esc(c.name)}</span><span class="meta" style="color:#2F8A4E;font-size:12.5px">${money(c.data.pay)}/shift</span></div><div class="meta">${len(c.data.minutes)} · max ${c.data.max_day}/day</div><div class="chips">${reqChips(c.data)}</div></div>${cur ? `<span class="btn sm g" style="pointer-events:none">Current</span>` : ok ? `<button class="btn sm w" data-job="${c.id}">Take job</button>` : `<div class="ico" style="background:#EEE9F2;border-radius:50%;width:34px;height:34px">${icon("lock")}</div>`}</div></div>`;
+    const fired = (st.fired_jobs || []).includes(c.id);
+    const ok = qualifies(c.data) && !fired, cur = c.id === st.job_id;
+    return `<div class="card ${ok ? "" : "locked"}" style="padding:8px 10px"><div class="row"><div class="grow"><div class="row" style="justify-content:space-between;gap:6px"><span class="name" style="font-size:15px">${esc(c.name)}</span><span class="meta" style="color:#2F8A4E;font-size:12.5px">${money(c.data.pay)}/shift</span></div><div class="meta">${len(c.data.minutes)} · max ${c.data.max_day}/day</div><div class="chips">${fired ? `<span class="chip c-bad">Fired · won't rehire</span>` : reqChips(c.data)}</div></div>${cur ? `<span class="btn sm g" style="pointer-events:none">Current</span>` : ok ? `<button class="btn sm w" data-job="${c.id}">Take job</button>` : `<div class="ico" style="background:#EEE9F2;border-radius:50%;width:34px;height:34px">${icon("lock")}</div>`}</div></div>`;
   }).join("")).join("");
   return `<div class="pad"><div class="title"><h1>Work</h1><span>50 jobs</span></div>${current}
     <div class="chips"><span class="chip c-k">${icon("know")} Knowledge ${st.knowledge}</span><span class="chip c-c">${icon("create")} Creativity ${st.creativity}</span><span class="chip c-s">${icon("str")} Strength ${st.strength}</span></div>${jobs}</div>`;
@@ -363,7 +401,7 @@ function growView() {
         <div class="row" style="justify-content:space-between"><span class="meta" style="color:var(--ink)" data-left="${st.enrolled_until}"></span><span class="meta" style="color:#8F1A55">School stress −10 Fun/day</span></div></div>`;
     }
     const lib = CAT.library;
-    body += `<div class="card"><div class="row"><div class="ico" style="background:#DCE7FF;color:var(--know)">${icon("book")}</div><div class="grow"><div class="name">Library book</div><div class="meta">At home · $2 · 30 min · ${today("library")}/3 today · ${st.library_k}/15 read</div></div><button class="btn sm" style="background:var(--know)" data-start="study:library" ${homeWhy || today("library") >= 3 || st.library_k >= 15 ? "disabled" : ""}>${homeWhy || "Read"}</button></div></div>`;
+    body += `<div class="card"><div class="row"><div class="ico" style="background:#DCE7FF;color:var(--know)">${icon("book")}</div><div class="grow"><div class="name">Library book</div><div class="meta">At home · ${money(CAT.library.price)} · 30 min · ${today("library")}/3 today · ${st.library_k}/15 read</div><div class="chips"><span class="chip c-k">+1 Knowledge</span>${costChips("study", 30)}</div></div><button class="btn sm" style="background:var(--know)" data-start="study:library" ${homeWhy || today("library") >= 3 || st.library_k >= 15 ? "disabled" : ""}>${homeWhy || "Read"}</button></div></div>`;
     body += LIST.filter((c) => c.kind === "course").map((c) => {
       const done = owns(c.id), cur = st.enrolled_id === c.id, d = c.data;
       const needs = d.requires && !owns(d.requires) ? "Needs " + CAT[d.requires].name : st.knowledge < (d.min_k || 0) ? "Needs Knowledge " + d.min_k : "";
@@ -374,13 +412,13 @@ function growView() {
   } else if (t === "gym") {
     body = LIST.filter((c) => c.kind === "gym").map((c) => {
       const has = c.price === 0 || owns(c.id), n = today("gym:" + c.id), d = c.data;
-      return `<div class="card"><div class="row"><div class="ico" style="background:#FFE6D1;color:var(--str)">${icon("dumbbell")}</div><div class="grow"><div class="name">${esc(c.name)}</div><div class="meta">${d.minutes} min · ${n}/${d.max_day} today · −${d.thirst_cost} Thirst</div><div class="chips"><span class="chip c-s">+${d.s} Strength</span>${d.fun ? `<span class="chip c-f">+${d.fun} Fun</span>` : ""}</div></div>${has ? `<button class="btn sm o" data-start="workout:${c.id}" ${busyWhy || n >= d.max_day ? "disabled" : ""}>${busyWhy || "Work out"}</button>` : `<button class="btn sm y" data-buy="${c.id}" ${st.money < c.price ? "disabled" : ""}>Join ${money(c.price)}</button>`}</div></div>`;
+      return `<div class="card"><div class="row"><div class="ico" style="background:#FFE6D1;color:var(--str)">${icon("dumbbell")}</div><div class="grow"><div class="name">${esc(c.name)}</div><div class="meta">${d.minutes} min · ${n}/${d.max_day} today</div><div class="chips"><span class="chip c-s">+${d.s} Strength</span>${d.fun ? `<span class="chip c-f">+${d.fun} Fun</span>` : ""}${costChips("workout", d.minutes, d.thirst_cost)}</div></div>${has ? `<button class="btn sm o" data-start="workout:${c.id}" ${busyWhy || n >= d.max_day ? "disabled" : ""}>${busyWhy || "Work out"}</button>` : `<button class="btn sm y" data-buy="${c.id}" ${st.money < c.price ? "disabled" : ""}>Join ${money(c.price)}</button>`}</div></div>`;
     }).join("");
   } else {
     body = `<div class="section">Gear</div>` + LIST.filter((c) => c.kind === "gear").map((c) => `<div class="card ${owns(c.id) ? "locked" : ""}"><div class="row"><div class="ico" style="background:#EEE3FF;color:var(--create)">${icon("brush")}</div><div class="grow"><div class="name">${esc(c.name)}</div><div class="chips"><span class="chip c-c">+${c.data.c} Creativity now</span></div></div>${owns(c.id) ? `<span class="chip c-ok">Owned</span>` : `<button class="btn sm y" data-buy="${c.id}" ${st.money < c.price ? "disabled" : ""}>${money(c.price)}</button>`}</div></div>`).join("") +
       `<div class="section">Activities</div>` + LIST.filter((c) => c.kind === "hobby").map((c) => {
         const d = c.data, gear = d.gear && !owns(d.gear), n = today("hobby:" + c.id);
-        return `<div class="card ${gear ? "locked" : ""}"><div class="row"><div class="ico" style="background:#EEE3FF;color:var(--create)">${icon(gear ? "lock" : "brush")}</div><div class="grow"><div class="name">${esc(c.name)}</div><div class="meta">${d.minutes} min · ${n}/${d.max_day} today${gear ? " · needs " + CAT[d.gear].name : ""}</div><div class="chips"><span class="chip c-c">+${d.c} Creativity</span>${d.fun ? `<span class="chip c-f">+${d.fun} Fun</span>` : ""}</div></div>${gear ? "" : `<button class="btn sm" style="background:var(--create)" data-start="hobby:${c.id}" ${homeWhy || n >= d.max_day || st.money < c.price ? "disabled" : ""}>${homeWhy || (c.price ? money(c.price) : "Start")}</button>`}</div></div>`;
+        return `<div class="card ${gear ? "locked" : ""}"><div class="row"><div class="ico" style="background:#EEE3FF;color:var(--create)">${icon(gear ? "lock" : "brush")}</div><div class="grow"><div class="name">${esc(c.name)}</div><div class="meta">${d.minutes} min · ${n}/${d.max_day} today${gear ? " · needs " + CAT[d.gear].name : ""}</div><div class="chips"><span class="chip c-c">+${d.c} Creativity</span>${d.fun ? `<span class="chip c-f">+${d.fun} Fun</span>` : ""}${gear ? "" : costChips("hobby", d.minutes)}</div></div>${gear ? "" : `<button class="btn sm" style="background:var(--create)" data-start="hobby:${c.id}" ${homeWhy || n >= d.max_day || st.money < c.price ? "disabled" : ""}>${homeWhy || (c.price ? money(c.price) : "Start")}</button>`}</div></div>`;
       }).join("");
   }
   return `<div class="pad"><div class="title"><h1>Grow</h1></div>
@@ -413,7 +451,7 @@ function datesView() {
     const len = d.minutes >= 1440 ? d.minutes / 1440 + (d.minutes / 1440 === 1 ? " day" : " days") : d.minutes >= 60 ? d.minutes / 60 + " hr" : d.minutes + " min";
     const lock = houseOnly ? "House only" : needs ? "Needs " + CAT[d.needs].name : "";
     const right = lock ? "" : doneToday ? `<span class="chip c-ok">${icon("check")} Done today</span>` : `<button class="btn sm ${poor ? "w" : "y"}" data-start="date:${c.id}" ${busyWhy || poor ? "disabled" : ""}>${busyWhy || (c.price ? money(c.price) : "Free")}</button>`;
-    return `<div class="card ${lock ? "locked" : ""}" style="padding:8px 10px;${poor && !lock ? "opacity:.6" : ""}"><div class="row"><div class="ico" style="background:var(--pink);color:#B8226E">${icon(lock ? "lock" : DATE_ICON[c.id] || "plane")}</div><div class="grow"><div class="name" style="font-size:15px">${esc(c.name)}</div><div class="meta">${len}${lock ? " · " + lock : ""}${d.souvenir ? " · souvenir" : ""}</div><div class="chips"><span class="chip c-f">${icon("fun")}+${d.fun}</span>${d.hunger ? `<span class="chip c-h">+${d.hunger}</span>` : ""}${st.last_date_id === c.id ? `<span class="chip c-warn">Did this last · half Fun</span>` : ""}</div></div>${right}</div></div>`;
+    return `<div class="card ${lock ? "locked" : ""}" style="padding:8px 10px;${poor && !lock ? "opacity:.6" : ""}"><div class="row"><div class="ico" style="background:var(--pink);color:#B8226E">${icon(lock ? "lock" : DATE_ICON[c.id] || "plane")}</div><div class="grow"><div class="name" style="font-size:15px">${esc(c.name)}</div><div class="meta">${len}${lock ? " · " + lock : ""}${d.souvenir ? " · souvenir" : ""}</div><div class="chips"><span class="chip c-f">${icon("fun")}+${d.fun}</span>${d.hunger ? `<span class="chip c-h">+${d.hunger}</span>` : ""}${lock ? "" : costChips("date", d.minutes, 0, !!d.pause)}${st.last_date_id === c.id ? `<span class="chip c-warn">Did this last · half Fun</span>` : ""}</div></div>${right}</div></div>`;
   }).join("");
   const mystery = S.ending_ready
     ? `<div class="card" style="background:#2E2740;color:#fff;border-color:#FFD95E;box-shadow:0 4px 0 #FFD95E"><div class="row"><div class="ico" style="background:#FFD95E;color:var(--ink)">${icon("sparkle")}</div><div class="grow"><div class="name" style="color:#FFD95E">Propose to Yasmin</div><div class="meta" style="color:#D8CFF2">Ring, wedding and honeymoon · $10,000</div></div><button class="btn sm y" data-act="propose">Propose</button></div></div>`
@@ -570,7 +608,7 @@ function wire() {
     if (d.start) { const [k, ref] = d.start.split(":"); return act("start", { p_kind: k, p_ref: ref }).then(() => { if (k === "workout" || k === "date") view = "home"; render(); }); }
     switch (d.act) {
       case "phone": return openPhone();
-      case "drawer": drawer = !drawer; return render();
+      case "drawer": drawer = !drawer; drawerAnim = drawer; return render();
       case "tap": return act("tap_water", {}, "Glug glug");
       case "work": return act("start", { p_kind: "work", p_ref: null }).then(() => { view = "home"; render(); });
       case "wake": return act("wake_up", {}, "He's up… grumpy");
@@ -615,35 +653,56 @@ function playWedding() {
 }
 function squish() { const c = $("#edrisChar"); if (c) { c.classList.remove("squish"); void c.offsetWidth; c.classList.add("squish"); } }
 
-// drag food from the drawer up onto Edris. Sideways swipes scroll the drawer; upward drags pick food up.
+// drag food from the drawer up onto Edris. Sideways swipes scroll the drawer; an upward pull picks food up.
+// Smooth: the floating food moves with a GPU transform once per frame, Edris's position is measured once,
+// and the screen never redraws mid-drag.
 function setupDrawerDrag() {
   document.querySelectorAll(".dragme").forEach((el) => {
     el.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("button")) return;
-      const sx = e.clientX, sy = e.clientY;
-      let ghost = null;
-      const target = () => $("#edrisChar");
-      const over = (ev) => { const t = target(); if (!t) return false; const r = t.getBoundingClientRect(); return ev.clientX > r.left - 20 && ev.clientX < r.right + 20 && ev.clientY > r.top - 20 && ev.clientY < r.bottom + 10; };
+      if (e.target.closest("button") || away() || (e.pointerType === "mouse" && e.button !== 0)) return;
+      const pid = e.pointerId, sx = e.clientX, sy = e.clientY;
+      let ghost = null, rect = null, raf = 0, x = sx, y = sy, hot = false, decided = false, target = null;
+      dragging = true;   // hold screen refreshes from the first touch until the finger lifts
+      const paint = () => {
+        raf = 0;
+        ghost.style.transform = `translate3d(${x - 30}px, ${y - 30}px, 0) scale(1.15)`;
+        const h = !!rect && x > rect.left - 24 && x < rect.right + 24 && y > rect.top - 24 && y < rect.bottom + 12;
+        if (h !== hot) { hot = h; if (target) target.classList.toggle("hungry-hover", h); ghost.classList.toggle("hot", h); }
+      };
+      const stop = () => {
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", end);
+        if (raf) cancelAnimationFrame(raf);
+      };
+      const release = () => { dragging = false; if (pendingRender) { pendingRender = false; render(); } };
       const move = (ev) => {
-        if (!ghost) {
-          const dx = ev.clientX - sx, dy = ev.clientY - sy;
-          if (dy < -10 && Math.abs(dy) > Math.abs(dx)) {
-            ghost = document.createElement("div"); ghost.className = "ghost"; ghost.innerHTML = el.querySelector(".art").innerHTML; document.body.appendChild(ghost);
+        if (ev.pointerId !== pid) return;
+        x = ev.clientX; y = ev.clientY;
+        if (!decided) {
+          const dx = x - sx, dy = y - sy;
+          if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { stop(); release(); return; }   // sideways: let the drawer scroll
+          if (dy < -6 && Math.abs(dy) >= Math.abs(dx)) {
+            decided = true;
+            target = $("#edrisChar");
+            ghost = document.createElement("div"); ghost.className = "ghost"; ghost.innerHTML = el.querySelector(".art").innerHTML;
+            document.body.appendChild(ghost);
+            rect = target ? target.getBoundingClientRect() : null;
             el.classList.add("lifted");
+            try { el.setPointerCapture(pid); } catch (err) {}
           } else return;
         }
-        ev.preventDefault();
-        ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px";
-        target()?.classList.toggle("hungry-hover", over(ev));
+        if (ev.cancelable) ev.preventDefault();
+        if (!raf) raf = requestAnimationFrame(paint);
       };
-      const up = (ev) => {
-        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
-        el.classList.remove("lifted");
-        if (!ghost) return;
-        ghost.remove(); target()?.classList.remove("hungry-hover");
-        if (ev.type === "pointerup" && over(ev)) act("feed", { p_inv: Number(el.dataset.inv) }, "Nom nom").then(() => { Sfx.play("chomp"); squish(); });
+      const end = (ev) => {
+        if (ev.pointerId !== pid) return;
+        stop();
+        if (!ghost) return release();
+        const fed = ev.type === "pointerup" && hot;
+        ghost.remove(); el.classList.remove("lifted"); if (target) target.classList.remove("hungry-hover");
+        if (fed) { dragging = false; pendingRender = false; act("feed", { p_inv: Number(el.dataset.inv) }, "Nom nom").then(() => { Sfx.play("chomp"); squish(); }); }
+        else release();
       };
-      window.addEventListener("pointermove", move, { passive: false }); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+      window.addEventListener("pointermove", move, { passive: false }); window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
     });
   });
 }

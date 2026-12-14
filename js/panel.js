@@ -3,6 +3,15 @@ const root = $("#app");
 let S = null, CAT = {}, LIST = [];
 let busy = false;
 let toolsOpen = false, resetArmed = false;
+let draft = null;   // tuning changes not saved yet
+const KNOBS = [
+  ["hunger_rate", "Hunger drains", "How fast Hunger goes down"],
+  ["thirst_rate", "Thirst drains", "How fast Thirst goes down"],
+  ["fun_rate", "Fun drains", "How fast Fun goes down"],
+  ["price_food", "Food & drink prices", "On top of all prices"],
+  ["price_all", "All prices", "Shop, school, gyms, dates, rent"],
+  ["pay_rate", "Job pay", "What every shift pays"],
+];
 
 async function load() {
   const [{ data: cat, error: e1 }, { data: st, error: e2 }] = await Promise.all([
@@ -65,7 +74,12 @@ function render() {
         <button class="btn sm b" data-dev="fill" ${alive ? "" : "disabled"}>Fill all bars</button>
         <button class="btn sm" data-dev="finish" ${alive ? "" : "disabled"}>Finish everything in progress</button>
         <button class="btn sm r" data-dev="reset">${resetArmed ? "Tap again to wipe everything" : "Reset game"}</button>
-      </div><div class="meta" style="margin-top:6px">Reset deletes every life, message and mood. There's no undo.</div></details>
+      </div><div class="meta" style="margin-top:6px">Reset deletes every life, message and mood. There's no undo.</div>
+      <div class="name" style="font-size:16px;margin-top:14px">Game tuning</div>
+      <div class="meta">1× is normal. Changes apply right away for Yasmin.</div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${tuningRows()}</div>
+      <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-tune="save" ${dirty() ? "" : "disabled"}>Save changes</button><button class="btn sm w" data-tune="normal">Back to normal</button></div>
+    </details>
     <div class="name" style="font-size:18px">Activity</div>
     <div class="card" style="display:flex;flex-direction:column;gap:6px">${S.logs.map((l) => `<div class="row" style="font-size:13px;font-weight:700"><span style="width:9px;height:9px;border-radius:50%;flex:none;border:1.5px solid var(--ol);background:${l.actor === "edris" ? "#6D3FD8" : l.actor === "yasmin" ? "#EC5FA6" : "#F2933A"}"></span><span class="grow">${esc(l.text)}</span><span class="meta">${clock(l.created_at)}</span></div>`).join("") || `<div class="empty">Nothing yet.</div>`}</div>
   </div></main>`;
@@ -76,6 +90,20 @@ function render() {
   const cl = $("[data-clear]"); if (cl) cl.onclick = () => act("set_mood", { p_mood: null }, "Mood cleared");
   $("#craveForm").onsubmit = (e) => { e.preventDefault(); act("post_craving", { p_item: e.target.item.value, p_hours: Number(e.target.h.value) }, "Craving posted"); };
   $("#tools").ontoggle = (e) => { toolsOpen = e.target.open; };
+  root.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => {
+    const [k, d] = b.dataset.step.split(":"); draft = { ...tuneVals() };
+    if (k === "fire_hours") draft.fire_hours = Math.max(2, Math.min(96, (+draft.fire_hours || 12) + Number(d) * 2));
+    else draft[k] = Math.max(0.25, Math.min(4, Math.round(((+draft[k] || 1) + Number(d) * 0.25) * 100) / 100));
+    render();
+  }));
+  root.querySelectorAll("[data-tune]").forEach((b) => (b.onclick = async () => {
+    const k = b.dataset.tune;
+    if (k === "fire") { draft = { ...tuneVals(), fire_enabled: !tuneVals().fire_enabled }; return render(); }
+    if (k === "normal") draft = { hunger_rate: 1, thirst_rate: 1, fun_rate: 1, price_food: 1, price_all: 1, pay_rate: 1, fire_enabled: true, fire_hours: 12 };
+    const body = {}; ["hunger_rate", "thirst_rate", "fun_rate", "price_food", "price_all", "pay_rate", "fire_enabled", "fire_hours"].forEach((x) => (body[x] = tuneVals()[x]));
+    draft = null;
+    await act("dev_settings", { p: body }, k === "normal" ? "Everything back to normal" : "Saved. Yasmin's game uses the new settings now.");
+  }));
   root.querySelectorAll("[data-dev]").forEach((b) => (b.onclick = () => {
     const k = b.dataset.dev;
     if (k === "reset") {
@@ -88,6 +116,14 @@ function render() {
     if (k === "finish") return act("dev_finish", {}, "Everything finished");
   }));
   $("#msgForm").onsubmit = (e) => { e.preventDefault(); const v = e.target.body.value.trim(); if (!v) return; e.target.body.value = ""; act("send_message", { p_body: v }); };
+}
+function tuneVals() { return draft || (S && S.settings) || {}; }
+function dirty() { return !!draft && JSON.stringify(draft) !== JSON.stringify(S.settings); }
+function tuningRows() {
+  const v = tuneVals(), step = (k, d) => `<button class="btn sm w" data-step="${k}:${d}" style="width:38px;padding:0">${d > 0 ? "+" : "−"}</button>`;
+  const rows = KNOBS.map(([k, label, hint]) => `<div class="row" style="gap:6px"><div class="grow"><div class="name" style="font-size:14px">${label}</div><div class="meta" style="font-size:11px">${hint}</div></div>${step(k, -1)}<span class="name" style="width:52px;text-align:center;font-size:16px;${+v[k] !== 1 ? "color:#7A4BDB" : ""}">${(+v[k] || 1).toFixed(2).replace(/\.?0+$/, "")}×</span>${step(k, 1)}</div>`).join("");
+  return rows + `<div class="row" style="gap:6px;margin-top:4px"><div class="grow"><div class="name" style="font-size:14px">Getting fired</div><div class="meta" style="font-size:11px">Fired after this many waking hours with no shift. He can't go back to that job.</div></div>
+    <button class="btn sm ${v.fire_enabled ? "g" : "w"}" data-tune="fire">${v.fire_enabled ? "On" : "Off"}</button>${step("fire_hours", -1)}<span class="name" style="width:44px;text-align:center;font-size:16px">${v.fire_hours}h</span>${step("fire_hours", 1)}</div>`;
 }
 function lastSeen() {
   const y = S.logs.find((l) => l.actor === "yasmin");
