@@ -299,12 +299,12 @@ insert into public.catalog (id, kind, name, price, sort, data) values
 ('spa', 'date', 'Spa day', 350, 17, '{"minutes": 180, "fun": 55, "hunger": 0, "thirst": 0}'::jsonb),
 ('grill_night', 'date', 'Backyard grill night', 30, 18, '{"minutes": 90, "fun": 30, "hunger": 40, "thirst": 20, "house_only": true}'::jsonb),
 ('smores', 'date', 'S''mores by the fire pit', 10, 19, '{"minutes": 60, "fun": 28, "hunger": 10, "thirst": 0, "house_only": true, "needs": "fire_pit"}'::jsonb),
-('cabin', 'date', 'Cabin weekend', 800, 20, '{"minutes": 720, "fun": 80, "hunger": 0, "thirst": 0, "pause": true, "souvenir": "Cabin keychain"}'::jsonb),
-('miami', 'date', 'Miami beach trip', 1200, 21, '{"minutes": 1440, "fun": 90, "hunger": 0, "thirst": 0, "pause": true, "souvenir": "Flamingo"}'::jsonb),
-('nyc', 'date', 'NYC weekend', 1500, 22, '{"minutes": 1440, "fun": 100, "hunger": 0, "thirst": 0, "pause": true, "souvenir": "Snow globe"}'::jsonb),
-('paris', 'date', 'Paris', 3500, 23, '{"minutes": 2160, "fun": 100, "hunger": 0, "thirst": 0, "pause": true, "lock_h": 24, "souvenir": "Mini Eiffel Tower"}'::jsonb),
-('japan', 'date', 'Japan', 4500, 24, '{"minutes": 2160, "fun": 100, "hunger": 0, "thirst": 0, "pause": true, "lock_h": 24, "souvenir": "Lucky cat"}'::jsonb),
-('maldives', 'date', 'Maldives', 6000, 25, '{"minutes": 2880, "fun": 100, "hunger": 0, "thirst": 0, "pause": true, "lock_h": 48, "souvenir": "Seashell"}'::jsonb),
+('cabin', 'date', 'Cabin weekend', 800, 20, '{"minutes": 240, "fun": 80, "hunger": 0, "thirst": 0, "pause": true, "souvenir": "Cabin keychain"}'::jsonb),
+('miami', 'date', 'Miami beach trip', 1200, 21, '{"minutes": 480, "fun": 90, "hunger": 0, "thirst": 0, "pause": true, "souvenir": "Flamingo"}'::jsonb),
+('nyc', 'date', 'NYC weekend', 1500, 22, '{"minutes": 480, "fun": 100, "hunger": 0, "thirst": 0, "pause": true, "souvenir": "Snow globe"}'::jsonb),
+('paris', 'date', 'Paris', 3500, 23, '{"minutes": 720, "fun": 100, "hunger": 0, "thirst": 0, "pause": true, "lock_h": 24, "souvenir": "Mini Eiffel Tower"}'::jsonb),
+('japan', 'date', 'Japan', 4500, 24, '{"minutes": 720, "fun": 100, "hunger": 0, "thirst": 0, "pause": true, "lock_h": 24, "souvenir": "Lucky cat"}'::jsonb),
+('maldives', 'date', 'Maldives', 6000, 25, '{"minutes": 720, "fun": 100, "hunger": 0, "thirst": 0, "pause": true, "lock_h": 48, "souvenir": "Seashell"}'::jsonb),
 ('flowers', 'gift', 'Flowers', 25, 0, '{"fun": 15}'::jsonb),
 ('chocolate', 'gift', 'Chocolate', 15, 1, '{"fun": 10}'::jsonb),
 ('teddy', 'gift', 'Teddy bear', 40, 2, '{"fun": 20}'::jsonb),
@@ -938,7 +938,7 @@ begin
     end if;
     mins := (c.data->>'minutes')::int;
     ends := now() + make_interval(mins => mins);
-    if g.home = 'parents' and mins < 600 and (extract(hour from ends at time zone 'America/New_York') >= 23
+    if g.home = 'parents' and not coalesce((c.data->>'pause')::boolean, false) and (extract(hour from ends at time zone 'America/New_York') >= 23
         or extract(hour from ends at time zone 'America/New_York') < 6) then
       perform public.fail('Curfew! Mom and Dad want him home by 11 PM');
     end if;
