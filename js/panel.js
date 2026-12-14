@@ -75,6 +75,9 @@ function render() {
         <button class="btn sm" data-dev="finish" ${alive ? "" : "disabled"}>Finish everything in progress</button>
         <button class="btn sm r" data-dev="reset">${resetArmed ? "Tap again to wipe everything" : "Reset game"}</button>
       </div><div class="meta" style="margin-top:6px">Reset deletes every life, message and mood. There's no undo.</div>
+      <div class="name" style="font-size:16px;margin-top:14px">Skip time</div>
+      <div class="meta">Fast-forwards the game: shifts and dates finish, school completes, food spoils, rent comes due, and his bars drain like real time passed. Tap Fill all bars first if you only want timers done.</div>
+      <div class="chips" style="margin-top:8px;gap:6px">${[[10, "+10 min"], [60, "+1 hr"], [240, "+4 hr"], [720, "+12 hr"], [1440, "+1 day"]].map(([m, l]) => `<button class="btn sm w" data-skip="${m}" ${alive ? "" : "disabled"}>${l}</button>`).join("")}</div>
       <div class="name" style="font-size:16px;margin-top:14px">Game tuning</div>
       <div class="meta">1× is normal. Changes apply right away for Yasmin.</div>
       <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${tuningRows()}</div>
@@ -90,6 +93,10 @@ function render() {
   const cl = $("[data-clear]"); if (cl) cl.onclick = () => act("set_mood", { p_mood: null }, "Mood cleared");
   $("#craveForm").onsubmit = (e) => { e.preventDefault(); act("post_craving", { p_item: e.target.item.value, p_hours: Number(e.target.h.value) }, "Craving posted"); };
   $("#tools").ontoggle = (e) => { toolsOpen = e.target.open; };
+  root.querySelectorAll("[data-skip]").forEach((b) => (b.onclick = () => {
+    const m = Number(b.dataset.skip);
+    act("dev_skip", { p_minutes: m }, `Skipped ahead ${m >= 1440 ? "1 day" : m >= 60 ? m / 60 + "h" : m + " min"}`);
+  }));
   root.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => {
     const [k, d] = b.dataset.step.split(":"); draft = { ...tuneVals() };
     if (k === "fire_hours") draft.fire_hours = Math.max(2, Math.min(96, (+draft.fire_hours || 12) + Number(d) * 2));
