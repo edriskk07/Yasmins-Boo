@@ -858,8 +858,9 @@ declare g public.game_state; c public.catalog; mood text; mins int; reward jsonb
         asleep boolean; ill boolean; ends timestamptz; cf public.settings; ch numeric; ct numeric; cfun numeric;
 begin
   g := public.player_state();
-  if p_kind in ('work','workout','date') and public.is_away(g.run_id) then perform public.fail('Edris is already out'); end if;
-  if p_kind in ('study','hobby') and public.bg_busy(g.run_id) then perform public.fail('He''s already busy with something at home'); end if;
+  -- one thing at a time: only an enrolled degree runs alongside other activities
+  if public.is_away(g.run_id) then perform public.fail('Edris is out right now. Wait until he''s back.'); end if;
+  if public.bg_busy(g.run_id) then perform public.fail('Edris is busy at home. Let him finish first.'); end if;
   mood := public.mood_at(now());
   select * into cf from public.settings where id = 1;
   asleep := public.is_night(now()) and (g.awake_until is null or g.awake_until <= now());

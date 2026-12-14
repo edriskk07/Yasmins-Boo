@@ -221,7 +221,7 @@ function homeView() {
   else {
     const j = CAT[st.job_id];
     actions = `<button class="btn o" data-act="drawer">${drawer ? "Close fridge" : "Feed"}</button><button class="btn b" data-act="tap">Tap water ${today("tap_water")}/5</button>` +
-      (j ? `<button class="btn" data-act="work">Work</button>` : `<button class="btn" data-go="work">Get a job</button>`);
+      (j ? `<button class="btn" data-act="work" ${homeTask() ? "disabled" : ""}>${homeTask() ? "Busy" : "Work"}</button>` : `<button class="btn" data-go="work">Get a job</button>`);
   }
   return `<div class="scene" style="background:${st.home === "house" ? "#FBE3D4" : st.home === "apartment" ? "#D8E6E4" : "#CFE3FA"}"><div class="stage">${layers}</div>${ov}</div><div class="actions">${actions}</div>`;
 }
@@ -361,6 +361,7 @@ function workView() {
     const done = today("job:" + j.id), max = j.data.max_day;
     let why = "";
     if (away()) why = "Edris is out";
+    else if (homeTask()) why = "Busy at home · back to work after";
     else if (asleep()) why = "Edris is asleep";
     else if (st.sick || S.poisoned) why = "Too sick to work";
     else if (done >= max) why = "No more shifts today";
@@ -388,11 +389,11 @@ function workView() {
 function growView() {
   const st = S.state, t = sub.grow;
   const sc = (n, ic, col, bg, v) => `<div class="statcard" style="background:${bg};color:${col}">${icon(ic)}<b style="color:var(--ink)">${v}</b><small style="color:var(--ink)">${n}</small><div class="progress" style="width:100%;height:9px"><div style="width:${v}%;background:${col}"></div></div></div>`;
-  const busyWhy = away() ? "Out" : asleep() ? "Asleep" : st.sick || S.poisoned ? "Sick" : "";
   const task = homeTask();
-  const homeWhy = task ? "Busy" : asleep() ? "Asleep" : st.sick || S.poisoned ? "Sick" : "";
+  const busyWhy = away() ? "Out" : task ? "Busy" : asleep() ? "Asleep" : st.sick || S.poisoned ? "Sick" : "";
+  const homeWhy = away() ? "Out" : task ? "Busy" : asleep() ? "Asleep" : st.sick || S.poisoned ? "Sick" : "";
   let body = "";
-  if (task && t !== "gym") body += `<div class="card" style="background:#EEE3FF"><div class="row"><div class="ico" style="background:#fff;color:var(--create)">${icon(task.kind === "study" ? "book" : "brush")}</div><div class="grow"><div class="meta" style="color:#5B2DB0">AT HOME · RUNS WHILE HE DOES OTHER THINGS</div><div class="name">${esc(CAT[task.ref_id].name)}</div><div class="progress" style="margin-top:4px"><div data-from="${task.started_at}" data-until="${task.ends_at}" style="width:0;background:var(--create)"></div></div></div><span class="meta" data-left="${task.ends_at}"></span></div></div>`;
+  if (task && t !== "gym") body += `<div class="card" style="background:#EEE3FF"><div class="row"><div class="ico" style="background:#fff;color:var(--create)">${icon(task.kind === "study" ? "book" : "brush")}</div><div class="grow"><div class="meta" style="color:#5B2DB0">AT HOME · HE CAN'T GO OUT UNTIL IT'S DONE</div><div class="name">${esc(CAT[task.ref_id].name)}</div><div class="progress" style="margin-top:4px"><div data-from="${task.started_at}" data-until="${task.ends_at}" style="width:0;background:var(--create)"></div></div></div><span class="meta" data-left="${task.ends_at}"></span></div></div>`;
   if (t === "school") {
     if (st.enrolled_id) {
       const c = CAT[st.enrolled_id], end = new Date(st.enrolled_until).getTime(), start = end - c.data.hours * 3600000;
@@ -442,7 +443,7 @@ function datesView() {
       ${souv.length ? `<div class="card"><div class="name">Souvenir shelf</div><div class="chips">${[...new Set(souv.map((p) => CAT[p.date_id].data.souvenir))].map((s) => `<span class="chip c-warn">${esc(s)}</span>`).join("")}</div></div>` : ""}
       ${S.album.length ? `<div class="grid3">${S.album.map((p) => `<div class="polaroid" style="transform:rotate(${(p.id % 5) - 2}deg)"><div class="pic scene">${ART.scenes[ART.dateScene[p.date_id] || "park"]}<div class="mini e">${drawEdris("happy", LOOK())}</div><div class="mini y">${ART.yasmin}</div></div>${esc(CAT[p.date_id].name)}<div class="meta">${shortDate(p.taken_at)}</div></div>`).join("")}</div>` : `<div class="empty">Every date adds a polaroid here.</div>`}</div>`;
   }
-  const busyWhy = away() ? "Out" : asleep() ? "Asleep" : "";
+  const busyWhy = away() ? "Out" : homeTask() ? "Busy" : asleep() ? "Asleep" : "";
   let special = "";
   if (st.home === "house" && !st.moved_in) special += `<div class="card" style="background:var(--pink)"><div class="row"><div class="ico" style="background:#fff;color:#B8226E">${icon("home2")}</div><div class="grow"><div class="name">Move in together</div><div class="meta">${S.move_in_ready ? "Yasmin's ready to move in!" : "Needs Fun 85 or higher"}</div></div><button class="btn sm" style="background:#EC5FA6" data-act="moveIn" ${S.move_in_ready ? "" : "disabled"}>Move in</button></div></div>`;
   const list = LIST.filter((c) => c.kind === "date").map((c) => {
