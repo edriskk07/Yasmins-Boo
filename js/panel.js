@@ -58,6 +58,7 @@ function render() {
   root.innerHTML = `<main class="main" style="background:#F1ECFF"><div class="pad">
     <div class="row"><div class="face" style="width:52px;height:52px">${alive ? drawEdris(edrisFace(S), lookFor(S)) : ART.edris.sleepy}</div><div class="grow"><div class="name" style="font-size:23px">Edris panel</div><div class="meta" style="color:#2F8A4E">${lastSeen()}</div></div><button class="btn sm w" id="logout">Log out</button></div>
     ${status}
+    <a class="btn big" href="view.html" style="text-decoration:none">${icon("mood")} Watch her screen (view only)</a>
     <div class="row" style="justify-content:space-between"><span class="name" style="font-size:18px">Your mood</span><span class="meta" style="color:#8F1A55">${cur ? `${esc(cur.mood)} · ends ${clock(cur.expires_at)}` : "None set"}</span></div>
     <div class="grid3">${moods}</div>
     ${cur ? `<button class="btn sm w" data-clear>Clear mood</button>` : ""}

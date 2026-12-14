@@ -1,5 +1,7 @@
-// Yasmin's game.
+// Yasmin's game. The same file also runs Edris's read-only "Watch her screen" page (view.html).
 const root = $("#app");
+const READONLY = document.body.dataset.readonly === "1";
+const viewOnly = () => toast("You're watching her screen. Nothing you tap changes her game.");
 let S = null;            // state from get_state()
 let CAT = {};            // catalog by id
 let LIST = [];           // catalog in order
@@ -74,6 +76,7 @@ function setS(data) {
 }
 function say(text, ms = 6000) { reaction = { text, until: Date.now() + ms }; setTimeout(() => { if (reaction && Date.now() >= reaction.until) { reaction = null; if (view === "home") render(); } }, ms + 50); }
 async function act(fn, args = {}, okMsg) {
+  if (READONLY) return viewOnly();
   if (busy) return;
   busy = true; document.body.classList.add("spin");
   const { data, error } = await sb.rpc(fn, args);
@@ -88,7 +91,7 @@ async function act(fn, args = {}, okMsg) {
 // ---------------------------------------------------------------- chrome
 function hudHTML() {
   const st = S.state;
-  return `<header class="hud">
+  return `${READONLY ? `<div class="watchbar"><span>${icon("mood")} Watching Yasmin live · view only</span><a href="edris.html">Back to panel</a></div>` : ""}<header class="hud">
     <div class="hud-row">
       <div class="pill money">${icon("coin")}${money(st.money)}</div>
       <div class="day">Day ${S.day} together</div>
@@ -472,8 +475,8 @@ async function openPhone(tab) {
     const { data } = await sb.from("messages").select("*").order("created_at", { ascending: true }).limit(200);
     body = (data || []).map((m) => `<div class="msg ${m.sender === "yasmin" ? "me" : "them"}">${esc(m.body)}<small>${clock(m.created_at)}</small></div>`).join("") || `<div class="empty">No messages yet. Say hi to Edris!</div>`;
     if (S.craving) body = `<div class="card" style="background:var(--butter)"><div class="row"><div class="art">${itemArt(S.craving.item_id)}</div><div class="grow"><div class="meta" style="color:#8A5A00">CRAVING · ${fmtLeft(new Date(S.craving.expires_at) - nowMs())} left</div><div class="name">${esc(CAT[S.craving.item_id].name)}</div><div class="meta" style="color:#8F1A55">Feed it in time for double Fun</div></div></div></div>` + body;
-    compose = `<form class="compose" id="msgForm"><input name="body" maxlength="500" placeholder="Write Edris a note…" autocomplete="off"><button class="btn" aria-label="Send" style="width:50px;height:46px">${icon("send")}</button></form>`;
-    if (S.unread) { sb.rpc("mark_read").then(() => { S.unread = 0; }); }
+    if (!READONLY) compose = `<form class="compose" id="msgForm"><input name="body" maxlength="500" placeholder="Write Edris a note…" autocomplete="off"><button class="btn" aria-label="Send" style="width:50px;height:46px">${icon("send")}</button></form>`;
+    if (S.unread && !READONLY) { sb.rpc("mark_read").then(() => { S.unread = 0; }); }
   } else if (t === "bills") {
     if (st.home === "parents") body = `<div class="empty">No bills while Edris lives with Mom and Dad.</div>`;
     else {
@@ -496,6 +499,7 @@ async function openPhone(tab) {
   const sbody = $("#sheetBody"); if (t === "messages") sbody.scrollTop = sbody.scrollHeight;
   el.addEventListener("click", (e) => {
     if (e.target === el || e.target.closest("[data-close]")) closeSheet();
+    if (READONLY && e.target.closest("[data-logout],[data-sfx],[data-act]")) return viewOnly();
     if (e.target.closest("[data-logout]")) { sb.auth.signOut().then(() => location.reload()); return; }
     if (e.target.closest("[data-sfx]")) { Sfx.set(!Sfx.on()); openPhone("alerts"); return; }
     const p = e.target.closest("[data-phone]"); if (p) openPhone(p.dataset.phone);
@@ -578,6 +582,7 @@ function wire() {
     const t = e.target.closest("button,[data-go]");
     if (!t || t.disabled) return;
     const d = t.dataset;
+    if (READONLY && !(d.view || d.go || d.sub || d.phone || "close" in d || "y" in d || "n" in d || ["phone", "drawer"].includes(d.act))) return viewOnly();
     if (d.view) { view = d.view; return render(); }
     if (d.go) { view = d.go; return render(); }
     if (d.sub) { const [k, v] = d.sub.split(":"); sub[k] = v; if (k === "dates" && v === "album") S.album = null; return render(); }
@@ -658,6 +663,7 @@ function squish() { const c = $("#edrisChar"); if (c) { c.classList.remove("squi
 // Smooth: the floating food moves with a GPU transform once per frame, Edris's position is measured once,
 // and the screen never redraws mid-drag.
 function setupDrawerDrag() {
+  if (READONLY) return;
   document.querySelectorAll(".dragme").forEach((el) => {
     el.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button") || away() || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -739,8 +745,9 @@ async function start() {
   }
   await refresh(); await loadBubble(); render();
   await welcomeBack();
-  setInterval(() => { if (!document.hidden) localStorage.setItem("lastSeen", String(Date.now())); }, 20000);
-  subscribeLive(["messages", "moods", "cravings"], async () => {
+  if (!READONLY) setInterval(() => { if (!document.hidden) localStorage.setItem("lastSeen", String(Date.now())); }, 20000);
+  else setInterval(() => { if (!document.hidden && !dragging) refresh(); }, 8000);
+  subscribeLive(READONLY ? ["messages", "moods", "cravings", "log", "inventory", "owned"] : ["messages", "moods", "cravings"], async () => {
     const before = S && S.lastEdrisMsg && S.lastEdrisMsg.id;
     await loadBubble(); lastJSON = ""; await refresh();
     if (S && S.lastEdrisMsg && S.lastEdrisMsg.id !== before) Sfx.play("buzz");
@@ -756,6 +763,7 @@ async function start() {
 
 // "While you were gone": a summary when she comes back after 15+ minutes
 async function welcomeBack() {
+  if (READONLY) return;
   const last = Number(localStorage.getItem("lastSeen") || 0);
   localStorage.setItem("lastSeen", String(Date.now()));
   if (!last || Date.now() - last < 15 * 60000 || !S || !S.alive || isPhoneOpen()) return;
@@ -777,4 +785,4 @@ async function welcomeBack() {
   el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-close]")) el.remove(); });
 }
 
-boot(root, "player", "Take care of Edris", start);
+boot(root, READONLY ? "edris" : "player", READONLY ? "Watch Yasmin's screen" : "Take care of Edris", start);
