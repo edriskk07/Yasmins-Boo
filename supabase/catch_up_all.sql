@@ -1517,7 +1517,8 @@ begin
   if not public.is_night(now()) then perform public.fail('He''s already awake'); end if;
   -- awake for the rest of this night: until 10 AM
   update public.game_state set
-    awake_until = public.et_midnight(public.et_date(now()) + case when extract(hour from now() at time zone 'America/New_York') >= 22 then 1 else 0 end) + interval '10 hours',
+    awake_until = greatest(now() + interval '1 hour',
+      public.et_midnight(public.et_date(now()) + case when extract(hour from now() at time zone 'America/New_York') >= 22 then 1 else 0 end) + interval '10 hours'),
     fun = greatest(0, fun - 5)
   where run_id = g.run_id;
   perform public.add_log(g.run_id, 'yasmin', 'Woke you up (grumpy, -5 Fun)');
