@@ -341,7 +341,7 @@ language sql immutable as $$ select (d::timestamp) at time zone 'America/New_Yor
 create function public.is_night(ts timestamptz) returns boolean
 language sql immutable as $$
   select extract(hour from ts at time zone 'America/New_York') >= 22
-      or extract(hour from ts at time zone 'America/New_York') < 6 $$;
+      or extract(hour from ts at time zone 'America/New_York') < 10 $$;
 
 create function public.clamp(v numeric) returns numeric
 language sql immutable as $$ select greatest(0, least(100, v)) $$;
@@ -445,7 +445,7 @@ declare
   t timestamptz; tend timestamptz; nowt timestamptz := now();
   nm timestamptz; a_end timestamptz;
   h numeric; hr numeric; th numeric; fr numeric; extra numeric; m numeric;
-  mood text; zeros int; v_cozy int; rotten int; d date; outside boolean;
+  mood text; zeros int; v_cozy int; rotten int; d date; outside boolean; asleep boolean;
   a record; c public.catalog; rnd numeric; cf public.settings; working boolean; dating boolean; jname text;
 begin
   select * into s from public.game_state where run_id = p_run for update;
@@ -463,8 +463,10 @@ begin
 
     h := extract(epoch from (tend - t)) / 3600.0;
     mood := public.mood_at(t);
-    m := case when public.is_night(t) then 0.2 else 1 end;
-    if public.is_night(t) and s.home = 'apartment' then m := m * 0.85; end if;
+    -- asleep (10 PM to 10 AM unless she woke him): nothing drains at all
+    asleep := public.is_night(t) and (s.awake_until is null or s.awake_until <= t);
+    m := case when asleep then 0 else 1 end;
+    if s.home = 'apartment' then m := m * 0.95; end if;
     if s.home = 'house' then m := m * 0.9; end if;
     -- left idle at home: Hunger empties in ~5h, Thirst ~6h, Fun ~10h. Out at work, the gym or a date: 4x slower.
     outside := exists (select 1 from public.activities where run_id = p_run and kind in ('work','workout','date') and started_at <= t and ends_at > t);
@@ -477,6 +479,7 @@ begin
     select count(*) into rotten from public.inventory where run_id = p_run and location = 'fridge' and spoils_at <= t;
     extra := rotten * 1.0;
     if s.enrolled_until is not null and s.enrolled_until > t then extra := extra + 10 / 24.0; end if;
+    if asleep then extra := 0; end if;
 
     if s.vitals_paused_until is null or s.vitals_paused_until <= t then
       s.hunger := greatest(0, s.hunger - hr * h);
@@ -1033,7 +1036,11 @@ declare g public.game_state;
 begin
   g := public.player_state();
   if not public.is_night(now()) then perform public.fail('He''s already awake'); end if;
-  update public.game_state set awake_until = now() + interval '1 hour', fun = greatest(0, fun - 5) where run_id = g.run_id;
+  -- awake for the rest of this night: until 10 AM
+  update public.game_state set
+    awake_until = public.et_midnight(public.et_date(now()) + case when extract(hour from now() at time zone 'America/New_York') >= 22 then 1 else 0 end) + interval '10 hours',
+    fun = greatest(0, fun - 5)
+  where run_id = g.run_id;
   perform public.add_log(g.run_id, 'yasmin', 'Woke you up (grumpy, -5 Fun)');
   return public.get_state();
 end $$;
