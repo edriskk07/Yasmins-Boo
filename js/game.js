@@ -14,6 +14,14 @@ let drawerAnim = false;   // slide up only at the moment it opens, never on refr
 let lastJSON = "";
 let reaction = null;      // { text, until } speech bubble over Yasmin
 const LOOK = () => lookFor(S);
+function etClock() {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(new Date(nowMs()));
+  const h = Number(p.find((x) => x.type === "hour").value) % 24, m = Number(p.find((x) => x.type === "minute").value);
+  return h + m / 60;
+}
+const yasAtWork = () => { const h = etClock(); return h >= 12 && h < 14; };
+const yasArt = () => { const h = etClock(); return h >= 14 && h < 15 ? ART.yasminNurse : ART.yasmin; };
+const yasNote = (x, y) => sp(x + 4, y + 40, 128, `<div class="sticky yasnote">${icon("health")}<div class="fred" style="font-size:15px;font-weight:700;line-height:1.1">Yasmin's at the hospital</div><div style="font-size:12px;font-weight:800">Back at 2 PM with $100</div></div>`, "z-index:1");
 
 const ITEM_ART = { cup_ramen: "ramen", canned_beans: "can", canned_soup: "can", canned_tuna: "can", spam: "can", banana: "banana", pbj: "pbj", hot_dog: "burger", frozen_pizza: "pizza", burger_meal: "burger", tacos: "taco", chicken_meal: "burger", rice_bowl: "bowl", shawarma: "shawarma", pho: "bowl", mandi: "bowl", pizza: "pizza", sushi: "sushi", steak: "steak", lobster: "steak", wagyu: "steak", tasting_menu: "steak", ice_cream: "cake", cake: "cake", kunafa: "cake", bottled_water: "water", soda: "soda", gatorade: "soda", coconut_water: "juice", karak: "coffee", iced_coffee: "coffee", qamaria_coffee: "coffee", boba: "boba", smoothie: "juice", matcha: "coffee", fresh_juice: "juice", mocktail: "juice", medicine: "pill", flowers: "flower", chocolate: "gift", teddy: "gift", jewelry: "gift", apartment: "key", house: "key" };
 const itemArt = (id) => ART.items[ITEM_ART[id]] || ART.items.gift;
@@ -68,6 +76,15 @@ function setS(data) {
   const prev = S;
   const keep = prev && prev.lastEdrisMsg; S = data; if (S) S.lastEdrisMsg = keep; syncClock(S && S.now);
   if (BASE.length) applyTuning();
+  if (S && S.alive && S.state.yasmin_paid_on && localStorage.getItem("yasPaid") !== S.state.yasmin_paid_on) {
+    const first = localStorage.getItem("yasPaid") === null && prev === null;
+    localStorage.setItem("yasPaid", S.state.yasmin_paid_on);
+    if (!first || S.state.yasmin_paid_on === todayET()) {
+      Sfx.play("cash");
+      if (S.state.moved_in) say("I'm home from the hospital! Added $100 for us", 9000);
+      else setTimeout(() => toast("Yasmin finished her nursing shift and sent Edris $100"), 400);
+    }
+  }
   if (prev && prev.alive && S && S.alive) {
     const wasOut = prev.activity && !S.activity;
     if (wasOut && S.state.money > prev.state.money) Sfx.play("cash");
@@ -158,12 +175,18 @@ function homeView() {
     } else {
       layers += sp(x, y, w, drawEdris(face, LOOK()), "z-index:1").replace('class="sp"', `class="sp char ${face === "sleepy" ? "" : "bounce"}" id="edrisChar"`);
     }
-    if (together) {
-      layers += sp(...P.yasmin, ART.yasmin, "z-index:1");
+    if (together && yasAtWork()) {
+      layers += yasNote(P.yasmin[0], P.yasmin[1]);
+    } else if (together) {
+      layers += sp(...P.yasmin, yasArt(), "z-index:1");
       if (reaction && Date.now() < reaction.until) layers += sp(P.yasmin[0] - 10, P.yasmin[1] - 46, 170, `<div class="bubble say">${esc(reaction.text)}<span class="hearts">♥ ♥</span></div>`, "z-index:3");
     }
   } else if (st.home === "house" && st.moved_in && S.activity.kind !== "date") {
-    layers += sp(...POS.house.yasmin, ART.yasmin, "z-index:1");
+    if (yasAtWork()) layers += yasNote(POS.house.yasmin[0], POS.house.yasmin[1]);
+    else {
+      layers += sp(...POS.house.yasmin, yasArt(), "z-index:1");
+      if (reaction && Date.now() < reaction.until) layers += sp(POS.house.yasmin[0] - 10, POS.house.yasmin[1] - 46, 170, `<div class="bubble say">${esc(reaction.text)}<span class="hearts">♥ ♥</span></div>`, "z-index:3");
+    }
   }
   if (st.cat_name) layers += sp(st.home === "house" ? 296 : 290, 470, 84, ART.cat, "z-index:1");
   front.forEach((id, i) => { const [x, y, w] = FRONT[i]; layers += sp(x, y, w, ART.decor[id], "z-index:1"); });

@@ -61,6 +61,7 @@ create table public.game_state (
   earned_total int not null default 0,
   job_missed_h numeric not null default 0,
   fired_jobs text[] not null default '{}',
+  yasmin_paid_on date,
   last_tick timestamptz not null default now()
 );
 
@@ -445,7 +446,7 @@ declare
   t timestamptz; tend timestamptz; nowt timestamptz := now();
   nm timestamptz; a_end timestamptz;
   h numeric; hr numeric; th numeric; fr numeric; extra numeric; m numeric;
-  mood text; zeros int; v_cozy int; rotten int; d date; outside boolean; asleep boolean;
+  mood text; zeros int; v_cozy int; rotten int; d date; outside boolean; asleep boolean; payday timestamptz;
   a record; c public.catalog; rnd numeric; cf public.settings; working boolean; dating boolean; jname text;
 begin
   select * into s from public.game_state where run_id = p_run for update;
@@ -460,6 +461,9 @@ begin
     if s.enrolled_until is not null and s.enrolled_until > t and s.enrolled_until < tend then tend := s.enrolled_until; end if;
     nm := public.et_midnight(public.et_date(t) + 1);
     if nm > t and nm < tend then tend := nm; end if;
+    -- 2 PM Eastern: Yasmin gets home from her nursing shift
+    payday := (public.et_date(t)::timestamp + time '14:00') at time zone 'America/New_York';
+    if payday > t and payday < tend then tend := payday; end if;
 
     h := extract(epoch from (tend - t)) / 3600.0;
     mood := public.mood_at(t);
@@ -569,6 +573,13 @@ begin
       end if;
     end if;
 
+    -- Yasmin's paycheck: $100 every day at 2 PM
+    if tend = payday then
+      s.money := s.money + 100;
+      s.yasmin_paid_on := public.et_date(tend);
+      perform public.add_log(p_run, 'game', 'Yasmin got home from her nursing shift and added $100');
+    end if;
+
     -- small random events while awake (about one every 1-2 days)
     if not public.is_night(t) then
       rnd := random();
@@ -594,7 +605,8 @@ begin
     knowledge = s.knowledge, creativity = s.creativity, strength = s.strength, library_k = s.library_k,
     sick = s.sick, enrolled_id = s.enrolled_id, enrolled_until = s.enrolled_until,
     plant_dead = s.plant_dead, earned_total = s.earned_total,
-    job_id = s.job_id, job_missed_h = s.job_missed_h, fired_jobs = s.fired_jobs, last_tick = nowt
+    job_id = s.job_id, job_missed_h = s.job_missed_h, fired_jobs = s.fired_jobs,
+    yasmin_paid_on = s.yasmin_paid_on, last_tick = nowt
   where run_id = p_run;
 end $$;
 
